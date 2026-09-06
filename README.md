@@ -1,2 +1,2 @@
-# CG
-Files for the Computer Graphics course in Three.js
+# CG-T1
+Trabalho de CG - Parte 1

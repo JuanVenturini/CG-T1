@@ -184,23 +184,29 @@ export class CameraController{
 
        
         if(this.fppControls.isLocked) {
-           
+            //monta o vetor de movimento (x=strafe, y=frente/tras) pelas teclas pressionadas
+            //mudei aqui mano, pq pelo oq eu vi no claude e testando se nos aperta w e d junto por ex, o bagulho fica mais rapido n sei pq, aí segundo o claude isso ja resolve,
+        //segundo ele, monta um vetor 2D com base em quais teclas estão pressionadas, normaliza esse vetor (quando há movimento diagonal) e só então aplica a velocidade
+
+            const moveVector = new THREE.Vector2(0, 0);
+            if(this.moveState.forward)
+                moveVector.y += 1;
+            if(this.moveState.backward)
+                moveVector.y -= 1;
+            if(this.moveState.left)
+                moveVector.x -= 1;
+            if(this.moveState.right)
+                moveVector.x += 1;
+
+            //agora normaliza para que qnd anda na diagonal, tipo w e d, n vai dar uma vel maior
+            if(moveVector.length() > 0){
+                moveVector.normalize();
+            }
+
             const aSpeed = this.moveSpeed * delta;
 
-            if(this.moveState.forward){
-                this.fppControls.moveForward(aSpeed);
-            }
-            if(this.moveState.backward){
-                this.fppControls.moveForward(-aSpeed);
-            }
-            if(this.moveState.left){
-                this.fppControls.moveRight(-aSpeed);
-            }
-            if(this.moveState.right){
-                this.fppControls.moveRight(aSpeed);
-            }
-
-
+            this.fppControls.moveForward(moveVector.y * aSpeed);
+            this.fppControls.moveRight(moveVector.x * aSpeed);
         }
     }
 

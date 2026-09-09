@@ -25,10 +25,36 @@ ambiente.buildCastle();
 
 const cameraControl = new CameraController(renderer, scene);
 
+//ajusta o aspect da câmera e o tamanho do renderer quando a janela é redimensionada
+window.addEventListener('resize', () => onWindowResize(cameraControl.camera, renderer), false);
+
+//cria a mira fixa no centro da tela
+createCrosshair();
+
+function createCrosshair(){
+    const crosshair = document.createElement('div');
+    crosshair.id = 'crosshair';
+
+    Object.assign(crosshair.style, {
+        position: 'fixed',
+        top: '50%',
+        left: '50%',
+        width: '6px',
+        height: '6px',
+        marginTop: '-3px',
+        marginLeft: '-3px',
+        borderRadius: '50%',
+        backgroundColor: '#ffffff',
+        border: '1px solid #000000',
+        pointEvents: 'none',
+        zIndex: '999'
+    });
+
+    document.body.appendChild(crosshair);
+}
 
 // Relogio para calcular o delta 
 const clock = new THREE.Clock();
-
 
 render();
 function render(){

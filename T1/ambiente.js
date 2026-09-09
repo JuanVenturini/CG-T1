@@ -49,6 +49,14 @@ export class Ambiente {
     torre4.rotateX( angle );
     torre4.translateX( -25 ).translateY( 10 ).translateZ( -27.5 ); 
 
+    // Ameias (merlons) no topo das torres cilindricas
+    // Como as torres tem rotacao liquida = 0 no mundo (a rotacao delas cancela a rotacao do plane pai),
+    // dá pra posicionar as ameias como filhas da propria torre usando eixos "normais" (Y = para cima)
+    this._addTowerMerlons(torre1, 5);
+    this._addTowerMerlons(torre2, 5);
+    this._addTowerMerlons(torre3, 5);
+    this._addTowerMerlons(torre4, 5);
+
     // Torres padrao:
     
     const torreCentralGeometry = new THREE.BoxGeometry(6, 20, 10);
@@ -65,6 +73,11 @@ export class Ambiente {
     torreCentral1.rotateX( angle ).translateX( -27.25).translateY( 10 );
     torreCentral2.rotateX( angle ).translateX( 27.25).translateY( 10 );
     torreFinal.rotateX( angle ).translateZ( 29.75 ).translateY( 10 );
+
+    // Ameias nas torres retangulares (mesma logica das torres cilindricas: rotacao liquida = 0)
+    this._addBoxMerlons(torreCentral1, 6, 20, 10);
+    this._addBoxMerlons(torreCentral2, 6, 20, 10);
+    this._addBoxMerlons(torreFinal, 8, 20, 8);
 
     // Gate(Portao)
 
@@ -124,9 +137,99 @@ export class Ambiente {
     muroP1p.rotateY( angle ).translateZ( 3 ).translateX( 1 );
     muroP2.rotateY( angle ).translateZ( -6 ).translateX( -2.5 );
 
-
-    
+    // Ameias ao longo do topo de cada segmento de parede.
+    // Os filhos herdam a transformacao completa do mesh pai (incluindo o rotateY extra
+    // de algumas paredes), entao basta usar os eixos locais da propria geometria:
+    // comprimento sempre em Z, altura em Y - sem precisar recalcular rotacao.
+    this._addWallMerlons(muroDireta1, 15, 20);
+    this._addWallMerlons(muroDireta2, 15, 20);
+    this._addWallMerlons(muroEsquerda1, 15, 20);
+    this._addWallMerlons(muroFinal1, 15, 18.5);
+    this._addWallMerlons(muroFinal2, 15, 18.5);
+    this._addWallMerlons(muroFrontal1, 15, 12);
+    this._addWallMerlons(muroFrontal2, 15, 12);
+    this._addWallMerlons(muroP1, 15, 4);
 
     }
-}
 
+    // Adiciona um anel de ameias (merlons) no topo de uma torre cilindrica
+    // torreMesh: mesh da torre (ja rotacionada/posicionada)
+    // radius: raio da torre, usado para distribuir as ameias na borda
+    // merlonCount: quantidade de blocos no anel
+    _addTowerMerlons(torreMesh, radius, merlonCount = 12) {
+        const merlonGeometry = new THREE.BoxGeometry(1.2, 2, 1.2);
+        const merlonMaterial = setDefaultMaterial('gray');
+
+        for (let i = 0; i < merlonCount; i++) {
+            const theta = (i / merlonCount) * Math.PI * 2;
+            const merlon = new THREE.Mesh(merlonGeometry, merlonMaterial);
+
+            // Altura da torre = 20 -> topo em Y local = +10; ameia de altura 2 -> centro em Y = 11
+            merlon.position.set(
+                radius * Math.cos(theta),
+                11,
+                radius * Math.sin(theta)
+            );
+
+            torreMesh.add(merlon);
+        }
+    }
+
+    // Adiciona ameias ao longo do perimetro do topo de uma torre retangular (BoxGeometry)
+    // mesh: torre ja rotacionada/posicionada (rotacao liquida no mundo = 0)
+    // width, height, depth: mesmas dimensoes usadas na BoxGeometry da torre
+    _addBoxMerlons(mesh, width, height, depth, merlonSize = 1, gap = 0.8) {
+        const merlonHeight = 2;
+        const merlonGeometry = new THREE.BoxGeometry(merlonSize, merlonHeight, merlonSize);
+        const merlonMaterial = setDefaultMaterial('gray');
+        const topY = height / 2 + merlonHeight / 2;
+
+        const addRow = (length, alongX) => {
+            const step = merlonSize + gap;
+            const count = Math.max(2, Math.round(length / step));
+            const usedLength = count * step - gap;
+            const start = -usedLength / 2 + merlonSize / 2;
+
+            for (let i = 0; i < count; i++) {
+                const offset = start + i * step;
+
+                const merlonA = new THREE.Mesh(merlonGeometry, merlonMaterial);
+                const merlonB = new THREE.Mesh(merlonGeometry, merlonMaterial);
+
+                if (alongX) {
+                    merlonA.position.set(offset, topY, depth / 2);
+                    merlonB.position.set(offset, topY, -depth / 2);
+                } else {
+                    merlonA.position.set(width / 2, topY, offset);
+                    merlonB.position.set(-width / 2, topY, offset);
+                }
+
+                mesh.add(merlonA, merlonB);
+            }
+        };
+
+        addRow(width, true);   // bordas frontal/traseira (variam em X)
+        addRow(depth, false);  // bordas laterais (variam em Z)
+    }
+
+    // Adiciona uma fileira de ameias ao longo do topo de um segmento de parede reta.
+    // mesh: mesh da parede (ja rotacionada/posicionada, com qualquer combinacao de rotateX/rotateY)
+    // height, length: mesmas dimensoes Y e Z usadas na BoxGeometry da parede (o comprimento da parede é sempre em Z local)
+    _addWallMerlons(mesh, height, length, merlonSize = 1, gap = 0.8) {
+        const merlonHeight = 2;
+        const merlonGeometry = new THREE.BoxGeometry(merlonSize, merlonHeight, merlonSize);
+        const merlonMaterial = setDefaultMaterial('gray');
+        const topY = height / 2 + merlonHeight / 2;
+
+        const step = merlonSize + gap;
+        const count = Math.max(2, Math.round(length / step));
+        const usedLength = count * step - gap;
+        const start = -usedLength / 2 + merlonSize / 2;
+
+        for (let i = 0; i < count; i++) {
+            const merlon = new THREE.Mesh(merlonGeometry, merlonMaterial);
+            merlon.position.set(0, topY, start + i * step);
+            mesh.add(merlon);
+        }
+    }
+}

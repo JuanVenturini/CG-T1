@@ -179,35 +179,51 @@ export class CameraController{
     update(delta) {
         if(this.mode === 'orbital') {
             this.orbit.update();
-            return;
+        }
+        // A movimentaçao em FPP deixou de ser aplicada aqui: agora o CollisionSystem
+        // chama getDesiredMovement() a cada frame, checa colisao/deslizamento, e so entao
+        // aplica o deslocamento na posiçao da camera.
+    }
+
+    // Calcula o vetor de deslocamento (em espaço de mundo) que o jogador PRETENDE fazer
+    // neste frame, com base nas teclas pressionadas e para onde a camera esta olhando.
+    // Nao move a camera - so retorna o vetor, pra quem chamar (CollisionSystem) decidir
+    // se aplica ele inteiro, parcial (deslizando) ou nao aplica (colisao total).
+    getDesiredMovement(delta) {
+        if(this.mode !== 'FPP' || !this.fppControls.isLocked) {
+            return new THREE.Vector3();
         }
 
-       
-        if(this.fppControls.isLocked) {
-            //monta o vetor de movimento (x=strafe, y=frente/tras) pelas teclas pressionadas
-            //mudei aqui mano, pq pelo oq eu vi no claude e testando se nos aperta w e d junto por ex, o bagulho fica mais rapido n sei pq, aí segundo o claude isso ja resolve,
-        //segundo ele, monta um vetor 2D com base em quais teclas estão pressionadas, normaliza esse vetor (quando há movimento diagonal) e só então aplica a velocidade
+        // Monta o vetor de movimento (x = strafe, y = frente/tras) a partir das teclas pressionadas
+        const moveVector = new THREE.Vector2(0, 0);
 
-            const moveVector = new THREE.Vector2(0, 0);
-            if(this.moveState.forward)
-                moveVector.y += 1;
-            if(this.moveState.backward)
-                moveVector.y -= 1;
-            if(this.moveState.left)
-                moveVector.x -= 1;
-            if(this.moveState.right)
-                moveVector.x += 1;
+        if(this.moveState.forward)  moveVector.y += 1;
+        if(this.moveState.backward) moveVector.y -= 1;
+        if(this.moveState.left)     moveVector.x -= 1;
+        if(this.moveState.right)    moveVector.x += 1;
 
-            //agora normaliza para que qnd anda na diagonal, tipo w e d, n vai dar uma vel maior
-            if(moveVector.length() > 0){
-                moveVector.normalize();
-            }
-
-            const aSpeed = this.moveSpeed * delta;
-
-            this.fppControls.moveForward(moveVector.y * aSpeed);
-            this.fppControls.moveRight(moveVector.x * aSpeed);
+        // Normaliza para que andar na diagonal (ex: W+D) nao resulte em velocidade maior
+        if(moveVector.lengthSq() > 0) {
+            moveVector.normalize();
         }
+
+        const aSpeed = this.moveSpeed * delta;
+
+        // Mesma convençao usada internamente pelo PointerLockControls: eixo "direita" = coluna X
+        // da matriz de rotaçao da camera; "frente" = up × direita (fica sempre horizontal,
+        // ou seja, olhar pra cima/baixo nao faz o jogador subir/descer andando)
+        const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
+        right.y = 0;
+        right.normalize();
+
+        const forward = new THREE.Vector3();
+        forward.crossVectors(this.camera.up, right);
+
+        const displacement = new THREE.Vector3();
+        displacement.addScaledVector(forward, moveVector.y * aSpeed);
+        displacement.addScaledVector(right, moveVector.x * aSpeed);
+
+        return displacement;
     }
 
     //Funçao que vai auxilar no disparo do jogo, isso daqui eu nao entendi muito bem larguei a IA para fazer full deixa ai para usar futuramente 

@@ -11,6 +11,7 @@ import { initRenderer,
 import { Ambiente } from './ambiente.js';
 import { CameraController } from './cameraController.js';
 import { ShootingSystem } from './disparos.js';
+import { CollisionSystem } from './colisao.js';
 
 
 
@@ -26,6 +27,7 @@ ambiente.buildCastle();
 
 const cameraControl = new CameraController(renderer, scene);
 const shootingSystem = new ShootingSystem(scene, cameraControl);
+const collisionSystem = new CollisionSystem(scene, cameraControl);
 
 // Ajusta o aspect da câmera E o tamanho do renderer sempre que a janela for redimensionada
 window.addEventListener('resize', () => onWindowResize(cameraControl.camera, renderer), false);
@@ -65,7 +67,8 @@ function render(){
     requestAnimationFrame(render);
 
     const delta = clock.getDelta();
-    cameraControl.update(delta);   // Atualiza os controles e movimentaçao
-    shootingSystem.update(delta);  // Atualiza a posiçao dos projeteis e remove os que colidiram/expiraram
+    cameraControl.update(delta);     // Camera orbital (quando ativa) e olhar do mouse (PointerLockControls cuida sozinho)
+    collisionSystem.update(delta);   // Movimentaçao em FPP com colisao/deslize + altura suave (escada/queda)
+    shootingSystem.update(delta);    // Atualiza a posiçao dos projeteis e remove os que colidiram/expiraram
     renderer.render(scene, cameraControl.camera);
 }

@@ -126,13 +126,13 @@ export class Ambiente {
     plane.add(muroDireta1, muroDireta2, muroEsquerda1, muroFinal1, muroFinal2, muroFrontal1, muroFrontal2, muroP1);
     muroP1.add(muroP1p, muroP2);
 
-    muroDireta1.rotateX( angle ).translateY( 7.5 ).translateX( -25.5 ).translateZ( 13.75 );
-    muroDireta2.rotateX( angle ).translateY( 7.5 ).translateX( -25.5 ).translateZ( -13.75 );
-    muroEsquerda1.rotateX( angle ).translateY( 7.5 ).translateX( 25.5 ).translateZ( 13.75 );
-    muroFinal1.rotateX( angle ).rotateY( angle ).translateX( -27.5 ).translateZ( 12.5 ).translateY( 7.5 );
-    muroFinal2.rotateX( angle ).rotateY( angle ).translateX( -27.5 ).translateZ( -12.5 ).translateY( 7.5 );
-    muroFrontal1.rotateX( angle ).rotateY( angle ).translateX( 27.5 ).translateZ( 12.5 + 3 ).translateY( 7.5 );
-    muroFrontal2.rotateX( angle ).rotateY( angle ).translateX( 27.5 ).translateZ( -(12.5 + 3) ).translateY( 7.5 );
+    muroDireta1.rotateX( angle ).translateY( 7.5 ).translateX( -25.75 ).translateZ( 13.75 );
+    muroDireta2.rotateX( angle ).translateY( 7.5 ).translateX( -25.75 ).translateZ( -13.75 );
+    muroEsquerda1.rotateX( angle ).translateY( 7.5 ).translateX( 25.75 ).translateZ( 13.75 ).rotateY( angle*2 );
+    muroFinal1.rotateX( angle ).rotateY( angle ).translateX( -27.25 ).translateZ( 12.5 ).translateY( 7.5 );
+    muroFinal2.rotateX( angle ).rotateY( angle ).translateX( -27.25 ).translateZ( -12.5 ).translateY( 7.5 );
+    muroFrontal1.rotateX( angle ).rotateY( angle ).translateX( 26.75 ).translateZ( 12.5 + 3 ).translateY( 7.5 ).rotateY( angle*2 );
+    muroFrontal2.rotateX( angle ).rotateY( angle ).translateX( 26.75 ).translateZ( -(12.5 + 3) ).translateY( 7.5 ).rotateY( angle*2 );
     muroP1.rotateX( angle ).rotateY( angle ).translateX( 18 ).translateZ( 25 ).translateY( 7.5 );
     muroP1p.rotateY( angle ).translateZ( 3 ).translateX( 1 );
     muroP2.rotateY( angle ).translateZ( -6 ).translateX( -2.5 );
@@ -215,7 +215,7 @@ export class Ambiente {
     // Adiciona uma fileira de ameias ao longo do topo de um segmento de parede reta.
     // mesh: mesh da parede (ja rotacionada/posicionada, com qualquer combinacao de rotateX/rotateY)
     // height, length: mesmas dimensoes Y e Z usadas na BoxGeometry da parede (o comprimento da parede é sempre em Z local)
-    _addWallMerlons(mesh, height, length, merlonSize = 1, gap = 0.8) {
+    _addWallMerlons(mesh, height, length, merlonSize = 1, gap = 2.5) {
         const merlonHeight = 2;
         const merlonGeometry = new THREE.BoxGeometry(merlonSize, merlonHeight, merlonSize);
         const merlonMaterial = setDefaultMaterial('gray');
@@ -228,8 +228,12 @@ export class Ambiente {
 
         for (let i = 0; i < count; i++) {
             const merlon = new THREE.Mesh(merlonGeometry, merlonMaterial);
-            merlon.position.set(0, topY, start + i * step);
+            merlon.position.set(-1.0, topY, start + i * step);
             mesh.add(merlon);
         }
     }
 }
+
+
+/* Fiz pequenas mudanças aqui so para lembrar o que eu preciso alterar mais pra frente, os eixos dos muros estao diferentes uns dos outros
+preciso organizar depois(realmente depois) para que estejam em mesmo plano para a funçao colocar os muros corretamente. */  

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { setDefaultMaterial } from '../libs/util/util.js';
 
 const SHOT_SPEED = 50;        // unidades por segundo
-const MAX_DISTANCE = 100;     // distancia maxima antes da esfera desaparecer sozinha
+const MAX_DISTANCE = 100;     // distancia maxima antes da esfera desaparecer sozinha ( possivel alteraçao no valor)
 const FIRE_COOLDOWN = 0.25;   // segundos minimos entre disparos (evita rajadas em cliques muito rapidos)
 
 export class ShootingSystem {
@@ -26,8 +26,8 @@ export class ShootingSystem {
         }
 
         // Cilindro simples representando a arma (geometria provisoria, conforme enunciado)
-        const gunGeometry = new THREE.CylinderGeometry(0.05, 0.08, 0.6, 12);
-        const gunMaterial = setDefaultMaterial('black');
+        const gunGeometry = new THREE.CylinderGeometry(0.05, 0.08, 0.6, 12); // valor arbitrario 
+        const gunMaterial = setDefaultMaterial('Blue');
         this.gun = new THREE.Mesh(gunGeometry, gunMaterial);
 
         // Cylinder nasce deitado no eixo Y; rotaciona pra apontar para frente (eixo -Z da camera)
@@ -82,8 +82,11 @@ export class ShootingSystem {
         });
     }
 
+
+
+     /* Obs Juan: nao entendi essa funçao direito  ->> */
     update(delta) {
-        this._timeSinceLastShot += delta;
+       this._timeSinceLastShot += delta;
 
         // A arma só aparece em primeira pessoa (evita ela flutuar na frente da camera orbital)
         this.gun.visible = (this.cameraController.mode === 'FPP');

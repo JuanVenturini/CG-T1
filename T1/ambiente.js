@@ -148,7 +148,7 @@ export class Ambiente {
     this._addWallMerlons(muroFinal2, 15, 18.5);
     this._addWallMerlons(muroFrontal1, 15, 12);
     this._addWallMerlons(muroFrontal2, 15, 12);
-    this._addWallMerlons(muroP1, 15, 4);
+   //  this._addWallMerlons(muroP1, 15, 4); este muru por enquanto nao vai ter merlons 
 
     }
 
@@ -215,7 +215,7 @@ export class Ambiente {
     // Adiciona uma fileira de ameias ao longo do topo de um segmento de parede reta.
     // mesh: mesh da parede (ja rotacionada/posicionada, com qualquer combinacao de rotateX/rotateY)
     // height, length: mesmas dimensoes Y e Z usadas na BoxGeometry da parede (o comprimento da parede é sempre em Z local)
-    _addWallMerlons(mesh, height, length, merlonSize = 1, gap = 2.5) {
+    _addWallMerlons(mesh, height, length, merlonSize = 1, gap = 2.0) {
         const merlonHeight = 2;
         const merlonGeometry = new THREE.BoxGeometry(merlonSize, merlonHeight, merlonSize);
         const merlonMaterial = setDefaultMaterial('gray');
@@ -237,3 +237,4 @@ export class Ambiente {
 
 /* Fiz pequenas mudanças aqui so para lembrar o que eu preciso alterar mais pra frente, os eixos dos muros estao diferentes uns dos outros
 preciso organizar depois(realmente depois) para que estejam em mesmo plano para a funçao colocar os muros corretamente. */  
+

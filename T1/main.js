@@ -10,6 +10,7 @@ import { initRenderer,
  } from '../libs/util/util.js';
 import { Ambiente } from './ambiente.js';
 import { CameraController } from './cameraController.js';
+import { ShootingSystem } from './disparos.js';
 
 
 
@@ -24,14 +25,15 @@ const ambiente = new Ambiente(scene);
 ambiente.buildCastle();
 
 const cameraControl = new CameraController(renderer, scene);
+const shootingSystem = new ShootingSystem(scene, cameraControl);
 
-//ajusta o aspect da câmera e o tamanho do renderer quando a janela é redimensionada
+// Ajusta o aspect da câmera E o tamanho do renderer sempre que a janela for redimensionada
 window.addEventListener('resize', () => onWindowResize(cameraControl.camera, renderer), false);
 
-//cria a mira fixa no centro da tela
+// Cria a mira (crosshair) fixa no centro da tela
 createCrosshair();
 
-function createCrosshair(){
+function createCrosshair() {
     const crosshair = document.createElement('div');
     crosshair.id = 'crosshair';
 
@@ -46,21 +48,24 @@ function createCrosshair(){
         borderRadius: '50%',
         backgroundColor: '#ffffff',
         border: '1px solid #000000',
-        pointEvents: 'none',
+        pointerEvents: 'none', // garante que a mira nao bloqueie cliques/eventos do mouse
         zIndex: '999'
     });
 
     document.body.appendChild(crosshair);
 }
 
+
 // Relogio para calcular o delta 
 const clock = new THREE.Clock();
+
 
 render();
 function render(){
     requestAnimationFrame(render);
 
     const delta = clock.getDelta();
-    cameraControl.update(delta); // Atualiza os controles e movimentaçao
+    cameraControl.update(delta);   // Atualiza os controles e movimentaçao
+    shootingSystem.update(delta);  // Atualiza a posiçao dos projeteis e remove os que colidiram/expiraram
     renderer.render(scene, cameraControl.camera);
 }

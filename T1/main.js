@@ -35,8 +35,6 @@ window.addEventListener('resize', () => onWindowResize(cameraControl.camera, ren
 // Cria a mira (crosshair) fixa no centro da tela
 createCrosshair();
 
-
-// Duvia para perguntar ao professor: normalmente a crosshair e inserida pelo html porem foi criada a funçao na main, ele prefere alguma opçao? html ou funçao na main?
 function createCrosshair() {
     const crosshair = document.createElement('div');
     crosshair.id = 'crosshair';

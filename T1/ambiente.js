@@ -150,6 +150,8 @@ export class Ambiente {
     this._addWallMerlons(muroFrontal2, 15, 12);
    //  this._addWallMerlons(muroP1, 15, 4); este muru por enquanto nao vai ter merlons 
 
+    this._buildInternalBuildings();
+    this._buildStairs();
     }
 
     // Adiciona um anel de ameias (merlons) no topo de uma torre cilindrica
@@ -231,6 +233,82 @@ export class Ambiente {
             merlon.position.set(-1.0, topY, start + i * step);
             mesh.add(merlon);
         }
+    }
+
+    //cria as duas construções internas do pátio do castelo (uma ideia pra mostrar pra ele)
+    _buildInternalBuildings(){
+        const wallMaterial = setDefaultMaterial('gray');
+        const floorMaterial = setDefaultMaterial('darkgray');
+
+        //Construção 1 - na parte da esquerda
+        const bAWidth = 12, bAHeight = 8, bADepth = 16;
+        const buildingA = new THREE.Mesh(
+            new THREE.BoxGeometry(bAWidth, bAHeight, bADepth),
+            wallMaterial
+        );
+
+        //coloco na parte da esquerda
+        buildingA.position.set(-14, bAHeight / 2, -5);
+        this.scene.add(buildingA);
+
+        //segundo andar da construção 1
+        const floorA = new THREE.Mesh(
+            new THREE.BoxGeometry(bAWidth, 0.5, bADepth),
+            floorMaterial
+        );
+        floorA.position.set(-14, bAHeight + 0.25, -5);
+        this.scene.add(floorA); 
+
+        //Construção 2 - na parte da direita
+        const bBWidth = 12, bBHeight = 8, bBDepth = 16;
+        const buildingB = new THREE.Mesh(
+            new THREE.BoxGeometry(bBWidth, bBHeight, bBDepth),
+            wallMaterial
+        );
+        // Posiciona no lado direito do pátio
+        buildingB.position.set(14, bBHeight / 2, -5);
+        this.scene.add(buildingB);
+
+        // Segundo andar (piso superior da Construção 2)
+        const floorB = new THREE.Mesh(
+            new THREE.BoxGeometry(bBWidth, 0.5, bBDepth),
+            floorMaterial
+        );
+        floorB.position.set(14, bBHeight + 0.25, -5);
+        this.scene.add(floorB);
+    }
+
+    //cria as escadas em blocos para subir como uma rampa suave
+    _buildStairs(){
+        const stairMaterial = setDefaultMaterial('lightgray');
+
+        // Função auxiliar para montar uma escada feita de pequenos degraus
+        const createStaircase = (startX, startY, startZ, stepCount, stepWidth, stepHeight, stepDepth, dirZ = 1) => {
+            for (let i = 0; i < stepCount; i++) {
+                const step = new THREE.Mesh(
+                    new THREE.BoxGeometry(stepWidth, stepHeight, stepDepth),
+                    stairMaterial
+                );
+                // Cada degrau sobe em Y e avança em Z
+                const posX = startX;
+                const posY = startY + (i * stepHeight) + (stepHeight / 2);
+                const posZ = startZ + (i * stepDepth * dirZ);
+
+                step.position.set(posX, posY, posZ);
+                this.scene.add(step);
+            }
+        };
+
+        // 1. Escada da Construção A (Leva do pátio até o andar superior em Y = 8)
+        // 16 degraus de 0.5 de altura = 8 unidades de altura total
+        createStaircase(-7, 0, -12, 16, 3, 0.5, 0.6, 1);
+
+        // 2. Escada da Construção B (Leva do pátio até o andar superior em Y = 8)
+        createStaircase(7, 0, -12, 16, 3, 0.5, 0.6, 1);
+
+        // 3. Escada de Acesso aos Muros (Leva do pátio até o topo do muro em Y = 15)
+        // 30 degraus de 0.5 de altura = 15 unidades de altura total
+        createStaircase(-22, 0, -15, 30, 3, 0.5, 0.6, 1);
     }
 }
 

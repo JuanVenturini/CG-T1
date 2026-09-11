@@ -236,45 +236,57 @@ export class Ambiente {
     }
 
     //cria as duas construções internas do pátio do castelo (uma ideia pra mostrar pra ele)
-    _buildInternalBuildings(){
+    _buildInternalBuildings() {
         const wallMaterial = setDefaultMaterial('gray');
         const floorMaterial = setDefaultMaterial('darkgray');
 
-        //Construção 1 - na parte da esquerda
-        const bAWidth = 12, bAHeight = 8, bADepth = 16;
-        const buildingA = new THREE.Mesh(
-            new THREE.BoxGeometry(bAWidth, bAHeight, bADepth),
-            wallMaterial
-        );
+        // --- CONSTRUÇÃO A (Esquerda) ---
+        // Parede de trás
+        const wallA_Back = new THREE.Mesh(new THREE.BoxGeometry(12, 8, 1), wallMaterial);
+        wallA_Back.position.set(-14, 4, -13);
 
-        //coloco na parte da esquerda
-        buildingA.position.set(-14, bAHeight / 2, -5);
-        this.scene.add(buildingA);
+        // Parede esquerda
+        const wallA_Left = new THREE.Mesh(new THREE.BoxGeometry(1, 8, 16), wallMaterial);
+        wallA_Left.position.set(-20, 4, -5);
 
-        //segundo andar da construção 1
-        const floorA = new THREE.Mesh(
-            new THREE.BoxGeometry(bAWidth, 0.5, bADepth),
-            floorMaterial
-        );
-        floorA.position.set(-14, bAHeight + 0.25, -5);
-        this.scene.add(floorA); 
+        // Parede direita
+        const wallA_Right = new THREE.Mesh(new THREE.BoxGeometry(1, 8, 16), wallMaterial);
+        wallA_Right.position.set(-8, 4, -5);
 
-        //Construção 2 - na parte da direita
-        const bBWidth = 12, bBHeight = 8, bBDepth = 16;
-        const buildingB = new THREE.Mesh(
-            new THREE.BoxGeometry(bBWidth, bBHeight, bBDepth),
-            wallMaterial
-        );
-        // Posiciona no lado direito do pátio
-        buildingB.position.set(14, bBHeight / 2, -5);
-        this.scene.add(buildingB);
+        // Parede frontal com VÃO para a porta (dividida em topo)
+        const wallA_FrontTop = new THREE.Mesh(new THREE.BoxGeometry(12, 2, 1), wallMaterial);
+        wallA_FrontTop.position.set(-14, 7, 3); // Deixa os 6m de baixo abertos para a porta
 
-        // Segundo andar (piso superior da Construção 2)
-        const floorB = new THREE.Mesh(
-            new THREE.BoxGeometry(bBWidth, 0.5, bBDepth),
-            floorMaterial
-        );
-        floorB.position.set(14, bBHeight + 0.25, -5);
+        this.scene.add(wallA_Back, wallA_Left, wallA_Right, wallA_FrontTop);
+
+        // Segundo andar
+        const floorA = new THREE.Mesh(new THREE.BoxGeometry(12, 0.5, 16), floorMaterial);
+        floorA.position.set(-14, 8.25, -5);
+        this.scene.add(floorA);
+
+
+        // --- CONSTRUÇÃO B (Direita) ---
+        // Parede de trás
+        const wallB_Back = new THREE.Mesh(new THREE.BoxGeometry(12, 8, 1), wallMaterial);
+        wallB_Back.position.set(14, 4, -13);
+
+        // Parede esquerda
+        const wallB_Left = new THREE.Mesh(new THREE.BoxGeometry(1, 8, 16), wallMaterial);
+        wallB_Left.position.set(8, 4, -5);
+
+        // Parede direita
+        const wallB_Right = new THREE.Mesh(new THREE.BoxGeometry(1, 8, 16), wallMaterial);
+        wallB_Right.position.set(20, 4, -5);
+
+        // Parede frontal com VÃO para a porta
+        const wallB_FrontTop = new THREE.Mesh(new THREE.BoxGeometry(12, 2, 1), wallMaterial);
+        wallB_FrontTop.position.set(14, 7, 3);
+
+        this.scene.add(wallB_Back, wallB_Left, wallB_Right, wallB_FrontTop);
+
+        // Segundo andar
+        const floorB = new THREE.Mesh(new THREE.BoxGeometry(12, 0.5, 16), floorMaterial);
+        floorB.position.set(14, 8.25, -5);
         this.scene.add(floorB);
     }
 

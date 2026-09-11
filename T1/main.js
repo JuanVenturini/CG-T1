@@ -12,6 +12,7 @@ import { Ambiente } from './ambiente.js';
 import { CameraController } from './cameraController.js';
 import { ShootingSystem } from './disparos.js';
 import { CollisionSystem } from './colisao.js';
+import { Door } from './porta.js';
 
 
 
@@ -28,6 +29,19 @@ ambiente.buildCastle();
 const cameraControl = new CameraController(renderer, scene);
 const shootingSystem = new ShootingSystem(scene, cameraControl);
 const collisionSystem = new CollisionSystem(scene, cameraControl);
+
+// Instancia as 3 portas ajustadas ao layout visual do pátio
+const doors = [
+    // 1. Porta Principal
+    new Door(scene, new THREE.Vector3(-2.5, 0, -30), 0, 5, 8),
+
+   // 2. Porta da Construção A (Esquerda)
+    new Door(scene, new THREE.Vector3(-19.8, 0, 3), 0, 11.5, 7),
+
+    // 3. Porta da Construção B (Direita)
+    new Door(scene, new THREE.Vector3(8.2, 0, 3), 0, 11.5, 7)
+];
+
 
 // Ajusta o aspect da câmera E o tamanho do renderer sempre que a janela for redimensionada
 window.addEventListener('resize', () => onWindowResize(cameraControl.camera, renderer), false);
@@ -70,5 +84,9 @@ function render(){
     cameraControl.update(delta);     // Camera orbital (quando ativa) e olhar do mouse (PointerLockControls cuida sozinho)
     collisionSystem.update(delta);   // Movimentaçao em FPP com colisao/deslize + altura suave (escada/queda)
     shootingSystem.update(delta);    // Atualiza a posiçao dos projeteis e remove os que colidiram/expiraram
+
+    // Atualiza o estado de abertura de cada porta com base na posição da câmera
+    doors.forEach(door => door.update(delta, cameraControl.camera.position));
+
     renderer.render(scene, cameraControl.camera);
 }

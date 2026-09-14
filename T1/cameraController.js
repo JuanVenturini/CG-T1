@@ -112,9 +112,6 @@ export class CameraController{
 
 
     _onKeyUp(açao){
-        if(this.mode !== 'FPP' ){
-            return;
-        }
 
     
         switch (açao.code){
@@ -152,7 +149,13 @@ export class CameraController{
             this.fppControls.unlock();
             this.mode = 'orbital';
 
-            // Entender ?
+            //Reset do estado do movimento para evitar bug: Apenas garantia caso a funçao keyUp nao funcionar
+            this.moveState.forward = false;
+            this.moveState.backward = false;
+            this.moveState.left = false;
+            this.moveState.right = false;
+            
+
             const forward = new THREE.Vector3();
             this.camera.getWorldDirection(forward);
             this.orbit.target.copy(this.camera.position).add(forward.multiplyScalar(5));

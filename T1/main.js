@@ -33,7 +33,7 @@ const collisionSystem = new CollisionSystem(scene, cameraControl);
 // Instancia as 3 portas ajustadas ao layout visual do pátio
 const doors = [
     // 1. Porta Principal
-    new Door(scene, new THREE.Vector3(-2.5, 0, -30), 0, 5, 8),
+    new Door(scene, new THREE.Vector3(0, 0, -30), 0, 5, 8, 0.5, 'porticullis', 8),
 
    // 2. Porta da Construção A (Esquerda)
     new Door(scene, new THREE.Vector3(-19.8, 0, 3), 0, 11.5, 7),

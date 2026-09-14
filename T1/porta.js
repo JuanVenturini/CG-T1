@@ -71,6 +71,10 @@ export class Door {
     // ATUALIZAÇÃO DA PORTA
     update(delta, playerPosition) {
 
+    // Delta recalculado 
+    const clampledDelta = Math.min(delta, 0.1);
+
+
     // Posição do jogador em relação à dobradiça
     const localPlayer = new THREE.Vector3();
 
@@ -125,21 +129,14 @@ export class Door {
         }
     }
 
-    if (
-        Math.abs(
-            this.currentAngle - targetAngle
-        ) > 0.001
-    ) {
+    if (Math.abs(this.currentAngle - targetAngle) > 0.001) {
 
         const step =
-            (targetAngle - this.currentAngle) *
-            this.speed *
-            delta;
+            (targetAngle - this.currentAngle) * this.speed * clampledDelta;
 
         this.currentAngle += step;
 
-        this.mesh.rotation.y =
-            this.currentAngle;
+        this.mesh.rotation.y = this.currentAngle;
     }
 }
 }

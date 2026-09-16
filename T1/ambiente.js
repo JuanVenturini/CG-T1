@@ -251,53 +251,9 @@ export class Ambiente {
         );
         bridgeAB.position.set(0, 8, -1.2);
 
-        // 2. PATAMARES DE CHEGADA DAS ESCADAS LATERAIS (Altura Y = 15)
-        // Pequenos patamares no final das escadas, sem cobrir os degraus
-        const landingLeft = new THREE.Mesh(
-            new THREE.BoxGeometry(5, 0.5, 1),
-            floorMaterial
-        );
-        landingLeft.position.set(-22, 15, 4.7);
-
-        const landingRight = new THREE.Mesh(
-            new THREE.BoxGeometry(5, 0.5, 1),
-            floorMaterial
-        );
-        landingRight.position.set(22, 15, 4.7);
-
-        // 3. PLATAFORMAS SUPERIORES PARA TRÁS (Altura Y = 15):
-        // Levam os patamares das escadas para trás do cenário
-        const backPlatformLeft = new THREE.Mesh(
-            new THREE.BoxGeometry(5, 0.5, 8),
-            floorMaterial
-        );
-        backPlatformLeft.position.set(-22, 15, 8);
-
-        const backPlatformRight = new THREE.Mesh(
-            new THREE.BoxGeometry(5, 0.5, 8),
-            floorMaterial
-        );
-        backPlatformRight.position.set(22, 15, 8);
-
-        // 4. PONTE SUPERIOR TRASEIRA (Altura Y = 15):
-        // Liga as duas plataformas superiores pela parte de trás do cenário
-        const backConnectingBridge = new THREE.Mesh(
-            new THREE.BoxGeometry(39, 0.5, 4),
-            floorMaterial
-        );
-        backConnectingBridge.position.set(0, 15, 10);
-
-        this.scene.add(
-            bridgeAB,
-            landingLeft,
-            landingRight,
-            backPlatformLeft,
-            backPlatformRight,
-            backConnectingBridge
-        );
+        this.scene.add(bridgeAB);
     }
 
-    
     _buildInternalBuildings() {
 
     // Estrutura teste 

@@ -35,11 +35,13 @@ const doors = [
     // 1. Porta Principal
     new Door(scene, new THREE.Vector3(0, 0, -30), 0, 5, 8, 0.5, 'porticullis', 8),
 
-   // 2. Porta da Construção A (Esquerda)
-    new Door(scene, new THREE.Vector3(-19.8, 0, 3), 0, 11.5, 7),
+   // 2. Porta da Construção A (Esquerda)                                                                                                                                 
+ //   new Door(scene, new THREE.Vector3(-19.8, 0, 3), 0, 11.5, 7),
+     new Door(scene, new THREE.Vector3(-11.5, 0, 3), Math.PI, 5, 6, 1, 'hinge', undefined, -1),
 
     // 3. Porta da Construção B (Direita)
-    new Door(scene, new THREE.Vector3(8.2, 0, 3), 0, 11.5, 7)
+   // new Door(scene, new THREE.Vector3(8.2, 0, 3), 0, 11.5, 7)
+     new Door(scene, new THREE.Vector3(11.5, 0, 3), 0, 5, 6, 1, 'hinge', undefined, 1)
 ];
 
 

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Door } from './porta.js';
 import { initRenderer, 
          initCamera, 
          initDefaultBasicLight,
@@ -134,6 +135,21 @@ export class Ambiente {
     this._addWallMerlons(muroFrontal1, 15, 12);
     this._addWallMerlons(muroFrontal2, 15, 12);
 
+    this._addWallWalkway(muroDireta1, 15, 20);
+    this._addWallWalkway(muroDireta2, 15, 20);
+    this._addWallWalkway(muroEsquerda1, 15, 20);
+    this._addWallWalkway(muroFinal1, 15, 25);
+    this._addWallWalkway(muroFinal2, 15, 25);
+    this._addWallWalkway(muroFrontal1, 15, 15);
+    this._addWallWalkway(muroFrontal2, 15, 15);
+
+    // Correçao do gate: 
+    const gateBridgeGeo = new THREE.BoxGeometry(18, 0.1, 7);
+    const gateBridgeMat = setDefaultMaterial('darkgray');
+    const gateBridge = new THREE.Mesh(gateBridgeGeo, gateBridgeMat);
+    gateBridge.position.set(0, 14.95, -23);
+    this.scene.add(gateBridge);
+
     this._buildInternalBuildings();
     this._buildStairs();
     this._buildCorrectedBridges();
@@ -208,6 +224,22 @@ export class Ambiente {
             mesh.add(merlon);
         }
     }
+
+  _addWallWalkway(mesh, height, length, walkWidth = 3, offsetX = 3, thickness = 0.1) {
+    const walkGeometry = new THREE.BoxGeometry(walkWidth, thickness, length);
+    const walkMaterial = setDefaultMaterial('darkgray');
+
+    const topY = height / 2 + thickness / 2; // altura do muro / 2 + metade da espessura da plataforma
+
+    const walkway = new THREE.Mesh(walkGeometry, walkMaterial);
+    // offsetX = 3.75 → mesmo deslocamento em X das landingLeft/landingRight,
+    // então a plataforma encosta exatamente onde as 2 escadas do muro terminam
+    // e passa por dentro das torres de canto (raio 5) e das torres quadradas
+    walkway.position.set(offsetX, topY, 0);
+
+    mesh.add(walkway);
+}
+
     _buildCorrectedBridges() {
         const floorMaterial = setDefaultMaterial('darkgray');
 
@@ -265,7 +297,32 @@ export class Ambiente {
         );
     }
 
+    
     _buildInternalBuildings() {
+
+    // Estrutura teste 
+
+
+    const jambGeo = new THREE.BoxGeometry(3, 6, 1);
+    const jambMat = setDefaultMaterial('gray'); 
+    const jambALeft = new THREE.Mesh(jambGeo, jambMat);
+    const jambBLeft = new THREE.Mesh(jambGeo, jambMat);
+
+    jambALeft.position.set(-18, 3, 3);
+    jambBLeft.position.set(18, 3, 3);
+    this.scene.add(jambALeft, jambBLeft);
+
+    const jambARight = new THREE.Mesh(jambGeo, jambMat);
+    const jambBRight = new THREE.Mesh(jambGeo, jambMat);
+    jambARight.position.set(-10, 3, 3);
+    jambBRight.position.set(10, 3, 3);
+    this.scene.add(jambARight, jambBRight);
+
+    // Fim estrutura teste
+
+
+
+
         const wallMaterial = setDefaultMaterial('gray');
         const floorMaterial = setDefaultMaterial('darkgray');
 
@@ -308,6 +365,7 @@ export class Ambiente {
         floorB.position.set(14, 8.25, -5);
         this.scene.add(floorB);
     }
+        
 
     _buildStairs(){
         const stairMaterial = setDefaultMaterial('lightgray');
@@ -334,9 +392,10 @@ export class Ambiente {
         createStaircase(7, 0, -12, 16, 3, 0.5, 0.6, 1);
 
         // Escada Longa Esquerda aos Muros (X = -22, sobe de Z = -13.5 ate Z = 4.5 sem obstaculos)
-        createStaircase(-22, 0, -13.5, 30, 3, 0.5, 0.6, 1);
+        createStaircase(-22.75, 0, 13.95, 30, 3, 0.5, 0.6, -1);
 
         // Escada Longa Direita aos Muros (X = +22, sobe de Z = -13.5 ate Z = 4.5 sem obstaculos)
-        createStaircase(22, 0, -13.5, 30, 3, 0.5, 0.6, 1);
+        createStaircase(22.75, 0, -13.95, 30, 3, 0.5, 0.6, 1);
+  
     }
 }

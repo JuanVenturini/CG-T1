@@ -96,7 +96,11 @@ export class CollisionSystem {
 
         if(hits.length === 0) return; // Nenhum chão encontrado
 
-        const groundY = hits[0].point.y;
+
+        const validHit = hits.find(hit => (hit.point.y - this.currentGroundY) <= MAX_STEP_UP);
+        if(!validHit) return; // Nenhum chão dentro do limite de altura
+
+        const groundY = validHit.point.y;
         const diff = groundY - this.currentGroundY;
         const isGoingUp = diff > 0;
 

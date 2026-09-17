@@ -4,6 +4,8 @@ const PLAYER_RADIUS = 1.0;       // "raio" horizontal do jogador para efeito de 
 const PLAYER_HEIGHT = 2.0;       // altura da camera (olhos) em relaçao ao chao (pes)
 const MAX_STEP_UP = 2.0;         // MAIOR DIFERENÇA DE ALTURA PARA SUBIR (REINSERIDO)
 const STEP_UP_SPEED = 12;        // Rapido ao subir escadas para nao afundar nos degraus
+const STEP_DOWN_SPEED = 12;      // descendo degrau (rápido, mantém contato)
+const STEP_DOWN_THRESHOLD = 1.0; // diferenças de altura até esse valor são tratadas como degrau, não queda
 const FALL_SMOOTH_SPEED = 2.5;   // Velocidade da queda suave (reduza para 2.0 se quiser ainda mais lenta)
 const GROUND_RAY_LENGTH = 50;    // alcance do raycast para baixo
 
@@ -109,10 +111,16 @@ export class CollisionSystem {
             return;
         }
 
-        // Seleciona a velocidade apropriada
-        const smoothSpeed = isGoingUp ? STEP_UP_SPEED : FALL_SMOOTH_SPEED;
 
-        // Interpolação suave e independente de framerate
+        let smoothSpeed;
+        if(isGoingUp) {
+            smoothSpeed = STEP_UP_SPEED;
+        } else if(Math.abs(diff) <= STEP_DOWN_THRESHOLD) {
+            smoothSpeed = STEP_DOWN_SPEED;
+        } else {
+            smoothSpeed = FALL_SMOOTH_SPEED;
+        }
+
         const t = 1 - Math.exp(-smoothSpeed * delta);
         this.currentGroundY += diff * t;
 

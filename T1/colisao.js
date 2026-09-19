@@ -45,7 +45,7 @@ const STAIR_STEP_DEPTH = 0.6;
 const STAIR_CONFIGS = [
     // Escada interna esquerda
     {
-        x: -7,
+        x: -6,
         startZ: -12,
         steps: 16,
         dirZ: 1
@@ -53,7 +53,7 @@ const STAIR_CONFIGS = [
 
     // Escada interna direita
     {
-        x: 7,
+        x: 6,
         startZ: -12,
         steps: 16,
         dirZ: 1
@@ -277,7 +277,7 @@ export class CollisionSystem {
         //
         // A escada possui largura 3, portanto
         // aproximadamente 1.5 para cada lado.
-        const xTolerance = 2.0;
+        const xTolerance = 1.5;
 
         for (const stair of STAIR_CONFIGS) {
 
@@ -303,10 +303,10 @@ export class CollisionSystem {
                 );
 
             const minZ =
-                Math.min(startZ, endZ) - 0.8;
+                Math.min(startZ, endZ);
 
             const maxZ =
-                Math.max(startZ, endZ) + 0.8;
+                Math.max(startZ, endZ);
 
             if (
                 z >= minZ &&

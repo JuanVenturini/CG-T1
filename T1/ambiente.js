@@ -342,10 +342,10 @@ export class Ambiente {
         };
 
         // Escada interna Construção A
-        createStaircase(-7, 0, -12, 16, 3, 0.5, 0.6, 1);
+        createStaircase(-6, 0, -12, 16, 3, 0.5, 0.6, 1);
 
         // Escada interna Construção B
-        createStaircase(7, 0, -12, 16, 3, 0.5, 0.6, 1);
+        createStaircase(6, 0, -12, 16, 3, 0.5, 0.6, 1);
 
         // Escada Longa Esquerda aos Muros (X = -22, sobe de Z = -13.5 ate Z = 4.5 sem obstaculos)
         createStaircase(-22.75, 0, 13.95, 30, 3, 0.5, 0.6, -1);

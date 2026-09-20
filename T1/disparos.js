@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import { setDefaultMaterial } from '../libs/util/util.js';
 
 const SHOT_SPEED = 50;        // unidades por segundo
-const MAX_DISTANCE = 100;     // distancia maxima antes da esfera desaparecer sozinha ( possivel alteraçao no valor)
+const MAX_DISTANCE = 100;     // distancia maxima antes da esfera desaparecer sozinha
 const FIRE_COOLDOWN = 0.25;   // segundos minimos entre disparos (evita rajadas em cliques muito rapidos)
 
+// Sistema de disparos: arma presa à câmera, projéteis saindo na direção da
+// mira ao clicar, com colisão real (raycaster) contra o cenário.
 export class ShootingSystem {
     constructor(scene, cameraController) {
         this.scene = scene;
@@ -25,9 +27,9 @@ export class ShootingSystem {
             this.scene.add(this.cameraController.camera);
         }
 
-        // Cilindro simples representando a arma (geometria provisoria, conforme enunciado)
-        const gunGeometry = new THREE.CylinderGeometry(0.05, 0.08, 0.6, 12); // valor arbitrario 
-        const gunMaterial = setDefaultMaterial('Blue');
+        // Cilindro simples representando a arma (geometria provisória, conforme enunciado)
+        const gunGeometry = new THREE.CylinderGeometry(0.05, 0.08, 0.6, 12);
+        const gunMaterial = setDefaultMaterial('blue');
         this.gun = new THREE.Mesh(gunGeometry, gunMaterial);
 
         // Cylinder nasce deitado no eixo Y; rotaciona pra apontar para frente (eixo -Z da camera)
@@ -82,11 +84,10 @@ export class ShootingSystem {
         });
     }
 
-
-
-     /* Obs Juan: nao entendi essa funçao direito  ->> */
+    // Roda a cada frame: avança cada projétil, checa colisão contra o cenário
+    // (parede/chão) e remove os que colidiram ou já passaram da distância máxima
     update(delta) {
-       this._timeSinceLastShot += delta;
+        this._timeSinceLastShot += delta;
 
         // A arma só aparece em primeira pessoa (evita ela flutuar na frente da camera orbital)
         this.gun.visible = (this.cameraController.mode === 'FPP');

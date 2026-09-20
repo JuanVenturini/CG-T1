@@ -1,635 +1,220 @@
 import * as THREE from 'three';
 
-const PLAYER_RADIUS = 1.0;
-const PLAYER_HEIGHT = 2.0;
+// --- Parâmetros do jogador para fins de colisão ---
+const PLAYER_RADIUS = 1.0;       // "raio" horizontal usado para detectar paredes
+const PLAYER_HEIGHT = 2.0;       // altura dos olhos (câmera) em relação ao chão (pés)
 
-const MAX_STEP_UP = 2.0;
-
-// Velocidade de acompanhamento vertical.
-// Como a altura agora é calculada continuamente na escada,
-// não precisa ser exageradamente alta.
-const STEP_UP_SPEED = 10.0;
-
-const STEP_DOWN_SPEED = 12.0;
-const STEP_DOWN_THRESHOLD = 1.0;
-
-const FALL_SMOOTH_SPEED = 2.5;
-
-const GROUND_RAY_LENGTH = 50;
-
-// -----------------------------------------------------------------------------
-// Configuração das escadas do ambiente
-// -----------------------------------------------------------------------------
-// As escadas foram criadas no ambiente.js com:
-//
-// Escadas internas:
-// X = -7  e X = 7
-// Z inicial = -12
-// 16 degraus
-// altura = 0.5
-// profundidade = 0.6
-//
-// Escadas dos muros:
-// X = -22.75 e X = 22.75
-// 30 degraus
-// altura = 0.5
-// profundidade = 0.6
-//
-// Aqui usamos esses dados somente para transformar a escada visual,
-// formada por degraus, em uma superfície contínua para o jogador.
-// -----------------------------------------------------------------------------
+// --- Movimentação vertical ---
+const MAX_STEP_UP = 2.0;         // diferença máxima de altura tratada como degrau (acima disso, é parede)
+const STEP_UP_SPEED = 10.0;      // velocidade de acompanhamento ao subir (baixa pq a rampa já é contínua)
+const STEP_DOWN_SPEED = 12.0;    // velocidade ao descer um degrau pequeno
+const STEP_DOWN_THRESHOLD = 1.0; // diferenças de altura até este valor são tratadas como degrau, não queda
+const FALL_SMOOTH_SPEED = 2.5;   // velocidade da queda suave (bloco alto -> baixo)
+const GROUND_RAY_LENGTH = 50;    // alcance do raycast usado para detectar o chão
 
 const STAIR_STEP_HEIGHT = 0.5;
 const STAIR_STEP_DEPTH = 0.6;
 
+// Posição e dimensões de cada escada do castelo (mesmos valores usados nas
+// chamadas de createStaircase() em ambiente.js). Usamos esses dados para
+// tratar cada escada como uma rampa contínua, em vez de reagir degrau a
+// degrau - é isso que faz a subida/descida parecer suave como uma rampa.
 const STAIR_CONFIGS = [
-    // Escada interna esquerda
-    {
-        x: -6,
-        startZ: -12,
-        steps: 16,
-        dirZ: 1
-    },
-
-    // Escada interna direita
-    {
-        x: 6,
-        startZ: -12,
-        steps: 16,
-        dirZ: 1
-    },
-
-    // Escada esquerda para os muros
-    {
-        x: -22.75,
-        startZ: 13.95,
-        steps: 30,
-        dirZ: -1
-    },
-
-    // Escada direita para os muros
-    {
-        x: 22.75,
-        startZ: -13.95,
-        steps: 30,
-        dirZ: 1
-    }
+    { x: -6,     startZ: -12,   steps: 16, dirZ: 1  }, // escada interna - construção A
+    { x: 6,      startZ: -12,   steps: 16, dirZ: 1  }, // escada interna - construção B
+    { x: -22.75, startZ: 13.95, steps: 30, dirZ: -1 }, // escada de acesso ao muro esquerdo
+    { x: 22.75,  startZ: -13.95, steps: 30, dirZ: 1  }, // escada de acesso ao muro direito
 ];
 
-
 export class CollisionSystem {
-
     constructor(scene, cameraController) {
-
         this.scene = scene;
         this.cameraController = cameraController;
-
         this.raycaster = new THREE.Raycaster();
 
-        // Altura lógica inicial do chão sob os pés.
-        this.currentGroundY =
-            cameraController.camera.position.y - PLAYER_HEIGHT;
+        // Altura lógica do chão sob os pés do jogador (independente de oscilações de frame)
+        this.currentGroundY = cameraController.camera.position.y - PLAYER_HEIGHT;
     }
 
-
     update(delta) {
-
         const controller = this.cameraController;
+        if (controller.mode !== 'FPP') return; // colisão só se aplica em primeira pessoa
 
-        // Só faz sentido verificar colisão em primeira pessoa.
-        if (controller.mode !== 'FPP') return;
-
-        const desiredMove =
-            controller.getDesiredMovement(delta);
-
+        const desiredMove = controller.getDesiredMovement(delta);
         let appliedMove = new THREE.Vector3();
 
         if (desiredMove.lengthSq() > 0) {
-
-            appliedMove =
-                this._moveWithCollision(desiredMove);
+            appliedMove = this._moveWithCollision(desiredMove);
         }
 
-        this._resolveVerticalPosition(
-            delta,
-            appliedMove
-        );
+        this._resolveVerticalPosition(delta, appliedMove);
     }
 
-
     // =========================================================================
-    // MOVIMENTAÇÃO HORIZONTAL + COLISÃO COM PAREDES
+    // MOVIMENTAÇÃO HORIZONTAL + COLISÃO COM PAREDES (efeito de deslizar)
     // =========================================================================
-
     _moveWithCollision(desiredMove) {
+        const camera = this.cameraController.camera;
+        const origin = camera.position.clone();
 
-        const camera =
-            this.cameraController.camera;
+        // Altura fixa acima do chão já suavizado (não a posição bruta da câmera) -
+        // evita que um degrau de escada seja confundido com uma parede quando a
+        // câmera está momentaneamente atrasada em Y durante a subida
+        origin.y = this.currentGroundY + PLAYER_HEIGHT * 1.2;
 
-        const origin =
-            camera.position.clone();
-
-        // Mantém o raycast horizontal numa altura próxima ao corpo.
-        origin.y =
-            this.currentGroundY +
-            PLAYER_HEIGHT * 1.2;
-
-        const moveDir =
-            desiredMove.clone().normalize();
-
-        const moveDist =
-            desiredMove.length();
-
-        const hit =
-            this._raycastHorizontal(
-                origin,
-                moveDir,
-                moveDist + PLAYER_RADIUS
-            );
+        const moveDir = desiredMove.clone().normalize();
+        const moveDist = desiredMove.length();
+        const hit = this._raycastHorizontal(origin, moveDir, moveDist + PLAYER_RADIUS);
 
         let move = desiredMove;
 
         if (hit) {
+            const normal = hit.face.normal.clone()
+                .transformDirection(hit.object.matrixWorld)
+                .normalize();
+            normal.y = 0; // interessa só o componente horizontal da normal da parede
+            if (normal.lengthSq() > 0) normal.normalize();
 
-            const normal =
-                hit.face.normal
-                    .clone()
-                    .transformDirection(
-                        hit.object.matrixWorld
-                    )
-                    .normalize();
-
-            // Só queremos a normal horizontal
-            // para tratar paredes.
-            normal.y = 0;
-
-            if (normal.lengthSq() > 0) {
-                normal.normalize();
-            }
-
-            const intoWall =
-                move.dot(normal);
-
+            const intoWall = move.dot(normal);
             if (intoWall < 0) {
-
-                // Remove o componente que entra
-                // na parede e mantém o deslizamento.
-                move =
-                    move.clone()
-                        .addScaledVector(
-                            normal,
-                            -intoWall
-                        );
+                // Remove a parte do movimento que ia "para dentro" da parede - sobra o deslize
+                move = move.clone().addScaledVector(normal, -intoWall);
             }
 
-            // Verifica novamente se o movimento
-            // deslizado bate em outra coisa.
+            // Confere se o movimento já deslizado também esbarra em algo (ex: canto de parede)
             if (move.lengthSq() > 0.0001) {
-
-                const slideDir =
-                    move.clone().normalize();
-
-                const slideHit =
-                    this._raycastHorizontal(
-                        origin,
-                        slideDir,
-                        move.length() + PLAYER_RADIUS
-                    );
-
+                const slideDir = move.clone().normalize();
+                const slideHit = this._raycastHorizontal(origin, slideDir, move.length() + PLAYER_RADIUS);
                 if (slideHit) {
-
-                    move =
-                        new THREE.Vector3();
+                    move = new THREE.Vector3(); // preso num canto - não anda neste frame
                 }
             }
         }
 
         camera.position.add(move);
-
         return move;
     }
 
+    _raycastHorizontal(origin, direction, maxDistance) {
+        if (direction.lengthSq() === 0) return null;
 
-    // =========================================================================
-    // RAYCAST HORIZONTAL
-    // =========================================================================
-
-    _raycastHorizontal(
-        origin,
-        direction,
-        maxDistance
-    ) {
-
-        if (direction.lengthSq() === 0) {
-            return null;
-        }
-
-        this.raycaster.set(
-            origin,
-            direction
-        );
-
-        this.raycaster.far =
-            maxDistance;
-
+        this.raycaster.set(origin, direction);
+        this.raycaster.far = maxDistance;
         this.raycaster.near = 0;
 
-        const hits =
-            this.raycaster
-                .intersectObjects(
-                    this.scene.children,
-                    true
-                )
-                .filter(hit => {
+        const hits = this.raycaster.intersectObjects(this.scene.children, true)
+            .filter(hit => !hit.object.userData.isProjectile);
 
-                    // Projéteis não participam da colisão.
-                    if (
-                        hit.object.userData.isProjectile
-                    ) {
-                        return false;
-                    }
-
-                    return true;
-                });
-
-        return hits.length > 0
-            ? hits[0]
-            : null;
+        return hits.length > 0 ? hits[0] : null;
     }
 
-
     // =========================================================================
-    // IDENTIFICA SE O JOGADOR ESTÁ SOBRE UMA ESCADA
+    // ESCADAS: detecção e cálculo da rampa contínua
     // =========================================================================
 
+    // Retorna a configuração da escada sob o jogador, ou null se não estiver em nenhuma
     _getCurrentStair() {
-
-        const camera =
-            this.cameraController.camera;
-
-        const x =
-            camera.position.x;
-
-        const z =
-            camera.position.z;
-
-        // Tolerância horizontal.
-        //
-        // A escada possui largura 3, portanto
-        // aproximadamente 1.5 para cada lado.
-        const xTolerance = 1.5;
+        const { x, z } = this.cameraController.camera.position;
+        const xTolerance = 1.5; // escadas têm 3 de largura -> 1.5 para cada lado
 
         for (const stair of STAIR_CONFIGS) {
+            if (Math.abs(x - stair.x) > xTolerance) continue;
 
-            if (
-                Math.abs(x - stair.x) >
-                xTolerance
-            ) {
-                continue;
-            }
+            // Comprimento até o CENTRO do último degrau (não um degrau a mais) -
+            // mantém a rampa alinhada exatamente com a altura real do topo da escada
+            const totalDepth = (stair.steps - 1) * STAIR_STEP_DEPTH;
+            const endZ = stair.startZ + totalDepth * stair.dirZ;
 
-            const totalDepth =
-                stair.steps *
-                STAIR_STEP_DEPTH;
+            const minZ = Math.min(stair.startZ, endZ);
+            const maxZ = Math.max(stair.startZ, endZ);
 
-            let startZ =
-                stair.startZ;
-
-            let endZ =
-                stair.startZ +
-                (
-                    totalDepth *
-                    stair.dirZ
-                );
-
-            const minZ =
-                Math.min(startZ, endZ);
-
-            const maxZ =
-                Math.max(startZ, endZ);
-
-            if (
-                z >= minZ &&
-                z <= maxZ
-            ) {
-                return stair;
-            }
+            if (z >= minZ && z <= maxZ) return stair;
         }
 
         return null;
     }
 
-
-    // =========================================================================
-    // CALCULA A ALTURA CONTÍNUA DA RAMPA
-    // =========================================================================
-
+    // Calcula a altura da "rampa virtual" na posição atual do jogador dentro da escada -
+    // uma função linear contínua da posição, em vez do valor discreto de cada degrau
+    // (0.5 -> 1.0 -> 1.5 ...). É isso que elimina o efeito de "bater" ao subir/descer.
     _getVirtualRampHeight(stair) {
+        const z = this.cameraController.camera.position.z;
 
-        const camera =
-            this.cameraController.camera;
+        const distanceFromStart = (stair.dirZ > 0) ? (z - stair.startZ) : (stair.startZ - z);
+        const totalLength = (stair.steps - 1) * STAIR_STEP_DEPTH;
+        const distance = THREE.MathUtils.clamp(distanceFromStart, 0, totalLength);
 
-        const z =
-            camera.position.z;
+        const slope = STAIR_STEP_HEIGHT / STAIR_STEP_DEPTH;
 
-        /*
-         * A posição Z é transformada em uma distância
-         * percorrida ao longo da escada.
-         *
-         * Isso é o que faz a altura deixar de ser:
-         *
-         * 0.5 -> 1.0 -> 1.5 -> 2.0 ...
-         *
-         * e passar a ser uma função contínua da posição.
-         */
-
-        let distanceAlongStair;
-
-        if (stair.dirZ > 0) {
-
-            distanceAlongStair =
-                z - stair.startZ;
-
-        } else {
-
-            distanceAlongStair =
-                stair.startZ - z;
-        }
-
-        // Limita a posição dentro da escada.
-        const totalLength =
-            stair.steps *
-            STAIR_STEP_DEPTH;
-
-        distanceAlongStair =
-            THREE.MathUtils.clamp(
-                distanceAlongStair,
-                0,
-                totalLength
-            );
-
-        /*
-         * A escada sobe 0.5 por degrau.
-         *
-         * Usamos uma relação linear contínua:
-         *
-         * altura = distância * inclinação
-         */
-
-        const slope =
-            STAIR_STEP_HEIGHT /
-            STAIR_STEP_DEPTH;
-
-        let height =
-            distanceAlongStair *
-            slope;
-
-        /*
-         * O primeiro degrau começa com o topo
-         * aproximadamente em 0.5.
-         *
-         * Para que a transição entre o chão e a
-         * escada não fique estranha, acrescentamos
-         * meia altura do degrau.
-         */
-        height +=
-            STAIR_STEP_HEIGHT;
-
-        return height;
+        // O jogador já entra "em cima" do primeiro degrau (não no chão embaixo dele),
+        // por isso a rampa começa em STAIR_STEP_HEIGHT em vez de 0
+        return distance * slope + STAIR_STEP_HEIGHT;
     }
 
-
     // =========================================================================
-    // VERIFICA SE A POSIÇÃO ATUAL ESTÁ PRÓXIMA DE UMA ESCADA
+    // RESOLUÇÃO VERTICAL (altura da câmera a cada frame)
     // =========================================================================
+    _resolveVerticalPosition(delta, horizontalMove) {
+        const camera = this.cameraController.camera;
 
-    _isNearStair() {
-
-        return this._getCurrentStair() !== null;
-    }
-
-
-    // =========================================================================
-    // RESOLUÇÃO VERTICAL
-    // =========================================================================
-
-    _resolveVerticalPosition(
-        delta,
-        horizontalMove
-    ) {
-
-        const camera =
-            this.cameraController.camera;
-
-        // ---------------------------------------------------------------------
-        // 1. PRIMEIRO: verifica se estamos numa escada.
-        // ---------------------------------------------------------------------
-
-        const stair =
-            this._getCurrentStair();
+        // 1. Jogador está em cima de uma escada conhecida -> usa a rampa contínua
+        const stair = this._getCurrentStair();
 
         if (stair) {
+            const virtualGroundY = this._getVirtualRampHeight(stair);
+            const diff = virtualGroundY - this.currentGroundY;
 
-            /*
-             * Aqui está a principal mudança.
-             *
-             * Em vez de pegar diretamente o topo do degrau
-             * detectado pelo raycast, calculamos a altura
-             * contínua da "rampa virtual".
-             */
-
-            const virtualGroundY =
-                this._getVirtualRampHeight(
-                    stair
-                );
-
-            const diff =
-                virtualGroundY -
-                this.currentGroundY;
-
-            /*
-             * Limita mudanças absurdas de altura.
-             */
-            if (
-                Math.abs(diff) <=
-                MAX_STEP_UP
-            ) {
-
-                const t =
-                    1 -
-                    Math.exp(
-                        -STEP_UP_SPEED *
-                        delta
-                    );
-
-                this.currentGroundY +=
-                    diff * t;
-
-                camera.position.y =
-                    this.currentGroundY +
-                    PLAYER_HEIGHT;
-
+            if (Math.abs(diff) <= MAX_STEP_UP) {
+                const t = 1 - Math.exp(-STEP_UP_SPEED * delta);
+                this.currentGroundY += diff * t;
+                camera.position.y = this.currentGroundY + PLAYER_HEIGHT;
                 return;
             }
         }
 
+        // 2. Fora de uma escada -> detecta o chão normalmente via raycast
+        const origin = camera.position.clone();
 
-        // ---------------------------------------------------------------------
-        // 2. SE NÃO ESTÁ NUMA ESCADA:
-        //    usa o raycast normal do chão.
-        // ---------------------------------------------------------------------
-
-        const origin =
-            camera.position.clone();
-
-
-        // Look-ahead:
-        // olha um pouco à frente do jogador
-        // para detectar descidas/subidas antes.
-        if (
-            horizontalMove &&
-            horizontalMove.lengthSq() >
-            0.0001
-        ) {
-
-            const lookAhead =
-                horizontalMove
-                    .clone()
-                    .normalize()
-                    .multiplyScalar(0.6);
-
-            origin.add(lookAhead);
+        // Olha um pouco à frente na direção do movimento, para reagir à mudança de
+        // altura um pouco antes de o jogador chegar nela (evita sobressaltos)
+        if (horizontalMove && horizontalMove.lengthSq() > 0.0001) {
+            origin.add(horizontalMove.clone().normalize().multiplyScalar(0.6));
         }
 
+        origin.y += 5; // começa a busca acima da cabeça, para não nascer dentro do degrau
 
-        // Começa o raycast acima do jogador.
-        origin.y += 5;
-
-
-        this.raycaster.set(
-            origin,
-            new THREE.Vector3(0, -1, 0)
-        );
-
-        this.raycaster.far =
-            GROUND_RAY_LENGTH;
-
+        this.raycaster.set(origin, new THREE.Vector3(0, -1, 0));
+        this.raycaster.far = GROUND_RAY_LENGTH;
         this.raycaster.near = 0;
 
+        const hits = this.raycaster.intersectObjects(this.scene.children, true)
+            .filter(hit => !hit.object.userData.isProjectile);
 
-        const hits =
-            this.raycaster
-                .intersectObjects(
-                    this.scene.children,
-                    true
-                )
-                .filter(hit => {
+        if (hits.length === 0) return;
 
-                    if (
-                        hit.object.userData.isProjectile
-                    ) {
-                        return false;
-                    }
+        // Ignora superfícies absurdamente mais altas que o chão atual (não são "degrau")
+        const validHit = hits.find(hit => (hit.point.y - this.currentGroundY) <= MAX_STEP_UP);
+        if (!validHit) return;
 
-                    return true;
-                });
+        const groundY = validHit.point.y;
+        const diff = groundY - this.currentGroundY;
+        const isGoingUp = diff > 0;
 
+        if (isGoingUp && diff > MAX_STEP_UP) return;
 
-        if (hits.length === 0) {
-            return;
-        }
-
-
-        /*
-         * Procura uma superfície que não esteja
-         * absurdamente acima do chão atual.
-         */
-        const validHit =
-            hits.find(
-                hit =>
-                    (
-                        hit.point.y -
-                        this.currentGroundY
-                    ) <= MAX_STEP_UP
-            );
-
-
-        if (!validHit) {
-            return;
-        }
-
-
-        const groundY =
-            validHit.point.y;
-
-
-        const diff =
-            groundY -
-            this.currentGroundY;
-
-
-        const isGoingUp =
-            diff > 0;
-
-
-        // Se for uma subida muito grande,
-        // não trata como degrau.
-        if (
-            isGoingUp &&
-            diff > MAX_STEP_UP
-        ) {
-            return;
-        }
-
-
-        // ---------------------------------------------------------------------
-        // DESCIDA / QUEDA / PEQUENOS DESNÍVEIS
-        // ---------------------------------------------------------------------
-
+        // Velocidade de suavização: subida e descida pequena ficam "coladas" no chão;
+        // só uma queda de verdade (saindo de um bloco alto) é visivelmente gradual
         let smoothSpeed;
-
-
         if (isGoingUp) {
-
-            smoothSpeed =
-                STEP_UP_SPEED;
-
-        } else if (
-            Math.abs(diff) <=
-            STEP_DOWN_THRESHOLD
-        ) {
-
-            smoothSpeed =
-                STEP_DOWN_SPEED;
-
+            smoothSpeed = STEP_UP_SPEED;
+        } else if (Math.abs(diff) <= STEP_DOWN_THRESHOLD) {
+            smoothSpeed = STEP_DOWN_SPEED;
         } else {
-
-            smoothSpeed =
-                FALL_SMOOTH_SPEED;
+            smoothSpeed = FALL_SMOOTH_SPEED;
         }
 
-
-        /*
-         * Interpolação exponencial.
-         *
-         * Isso mantém a queda suave e evita
-         * desaparecer instantaneamente de um
-         * bloco para outro.
-         */
-        const t =
-            1 -
-            Math.exp(
-                -smoothSpeed *
-                delta
-            );
-
-
-        this.currentGroundY +=
-            diff * t;
-
-
-        camera.position.y =
-            this.currentGroundY +
-            PLAYER_HEIGHT;
+        const t = 1 - Math.exp(-smoothSpeed * delta);
+        this.currentGroundY += diff * t;
+        camera.position.y = this.currentGroundY + PLAYER_HEIGHT;
     }
 }

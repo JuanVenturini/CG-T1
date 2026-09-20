@@ -1,160 +1,165 @@
 import * as THREE from 'three';
 import { Door } from './porta.js';
-import { initRenderer, 
-         initCamera, 
-         initDefaultBasicLight,
-         setDefaultMaterial,
-         InfoBox,
-         onWindowResize,
-         createGroundPlane,
-         createGroundPlaneXZ
- } from '../libs/util/util.js';
+import {
+    setDefaultMaterial,
+    createGroundPlaneXZ
+} from '../libs/util/util.js';
 
-
+// Castelo inspirado no Castelo de Bodiam: paredes e torres externas fiéis ao
+// modelo real, com pátio interno próprio (2 construções + escadas de acesso
+// aos muros), conforme ideia validada com o professor.
 export class Ambiente {
     constructor(scene) {
         this.scene = scene;
     }
 
     buildCastle() {
-    // Plano:
-    let plane = createGroundPlaneXZ(100, 100);
-    this.scene.add(plane);
+        // Plano de base do castelo
+        let plane = createGroundPlaneXZ(100, 100);
+        this.scene.add(plane);
 
-    // Torres Cilindricas:
-    const torreGeometry = new THREE.CylinderGeometry(5, 5, 20, 32);
-    const torreMaterial = setDefaultMaterial('gray');
-    const angle = THREE.MathUtils.degToRad( 90 );
+        // --- Torres cilíndricas (cantos do castelo) ---
+        const torreGeometry = new THREE.CylinderGeometry(5, 5, 20, 32);
+        const torreMaterial = setDefaultMaterial('gray');
+        const angle = THREE.MathUtils.degToRad(90);
 
-    const torre1 = new THREE.Mesh(torreGeometry, torreMaterial);
-    const torre2 = new THREE.Mesh(torreGeometry, torreMaterial);
-    const torre3 = new THREE.Mesh(torreGeometry, torreMaterial);
-    const torre4 = new THREE.Mesh(torreGeometry, torreMaterial);
+        const torre1 = new THREE.Mesh(torreGeometry, torreMaterial);
+        const torre2 = new THREE.Mesh(torreGeometry, torreMaterial);
+        const torre3 = new THREE.Mesh(torreGeometry, torreMaterial);
+        const torre4 = new THREE.Mesh(torreGeometry, torreMaterial);
 
-    plane.add(torre1, torre2, torre3, torre4);
+        plane.add(torre1, torre2, torre3, torre4);
 
-    torre1.rotateX( angle );
-    torre1.translateX( 25 ).translateY( 10 ).translateZ( 27.5 ); 
+        // Cada torre aplica seu próprio rotateX para cancelar a rotação do
+        // "plane" pai e ficar em pé (rotação líquida = identidade no mundo)
+        torre1.rotateX(angle);
+        torre1.translateX(25).translateY(10).translateZ(27.5);
 
-    torre2.rotateX( angle );
-    torre2.translateX( 25 ).translateY( 10 ).translateZ( -27.5 ); 
+        torre2.rotateX(angle);
+        torre2.translateX(25).translateY(10).translateZ(-27.5);
 
-    torre3.rotateX( angle );
-    torre3.translateX( -25 ).translateY( 10 ).translateZ( 27.5 ); 
+        torre3.rotateX(angle);
+        torre3.translateX(-25).translateY(10).translateZ(27.5);
 
-    torre4.rotateX( angle );
-    torre4.translateX( -25 ).translateY( 10 ).translateZ( -27.5 ); 
+        torre4.rotateX(angle);
+        torre4.translateX(-25).translateY(10).translateZ(-27.5);
 
-    // Ameias nas torres cilindricas
-    this._addTowerMerlons(torre1, 5);
-    this._addTowerMerlons(torre2, 5);
-    this._addTowerMerlons(torre3, 5);
-    this._addTowerMerlons(torre4, 5);
+        this._addTowerMerlons(torre1, 5);
+        this._addTowerMerlons(torre2, 5);
+        this._addTowerMerlons(torre3, 5);
+        this._addTowerMerlons(torre4, 5);
 
-    // Torres padrao:
-    const torreCentralGeometry = new THREE.BoxGeometry(6, 20, 10);
-    const torreFinalGeometry = new THREE.BoxGeometry(8, 20, 8);
+        // --- Torres retangulares (central e frontal) ---
+        const torreCentralGeometry = new THREE.BoxGeometry(6, 20, 10);
+        const torreFinalGeometry = new THREE.BoxGeometry(8, 20, 8);
 
-    const torreCentral1 = new THREE.Mesh(torreCentralGeometry, torreMaterial);
-    const torreCentral2 = new THREE.Mesh(torreCentralGeometry, torreMaterial);
-    const torreFinal = new THREE.Mesh(torreFinalGeometry, torreMaterial);
- 
-    plane.add(torreCentral1);
-    plane.add(torreCentral2);
-    plane.add(torreFinal);
+        const torreCentral1 = new THREE.Mesh(torreCentralGeometry, torreMaterial);
+        const torreCentral2 = new THREE.Mesh(torreCentralGeometry, torreMaterial);
+        const torreFinal = new THREE.Mesh(torreFinalGeometry, torreMaterial);
 
-    torreCentral1.rotateX( angle ).translateX( -27.25).translateY( 10 );
-    torreCentral2.rotateX( angle ).translateX( 27.25).translateY( 10 );
-    torreFinal.rotateX( angle ).translateZ( 29.75 ).translateY( 10 );
+        plane.add(torreCentral1, torreCentral2, torreFinal);
 
-    // Ameias nas torres retangulares
-    this._addBoxMerlons(torreCentral1, 6, 20, 10);
-    this._addBoxMerlons(torreCentral2, 6, 20, 10);
-    this._addBoxMerlons(torreFinal, 8, 20, 8);
+        torreCentral1.rotateX(angle).translateX(-27.25).translateY(10);
+        torreCentral2.rotateX(angle).translateX(27.25).translateY(10);
+        torreFinal.rotateX(angle).translateZ(29.75).translateY(10);
 
-    // Gate (Portao)
-    const gateLateralGeo = new THREE.BoxGeometry(6, 20, 6); 
-    const gateBordaGeo = new THREE.BoxGeometry(2, 20, 5);
-    const gatePortaGeo = new THREE.BoxGeometry(5, 14, 8);
+        this._addBoxMerlons(torreCentral1, 6, 20, 10);
+        this._addBoxMerlons(torreCentral2, 6, 20, 10);
+        this._addBoxMerlons(torreFinal, 8, 20, 8);
 
-    const gateLateral = new THREE.Mesh(gateLateralGeo, torreMaterial);
-    const gateLateral1 = new THREE.Mesh(gateLateralGeo, torreMaterial);
-    const gateBorda1 = new THREE.Mesh(gateBordaGeo, torreMaterial);
-    const gateBorda2 = new THREE.Mesh(gateBordaGeo, torreMaterial);
-    const gatePorta = new THREE.Mesh(gatePortaGeo, torreMaterial);
+        // --- Portão principal (gatehouse) ---
+        const gateLateralGeo = new THREE.BoxGeometry(6, 20, 6);
+        const gateBordaGeo = new THREE.BoxGeometry(2, 20, 5);
+        const gatePortaGeo = new THREE.BoxGeometry(5, 14, 8);
 
-    plane.add(gatePorta);
+        const gateLateral = new THREE.Mesh(gateLateralGeo, torreMaterial);
+        const gateLateral1 = new THREE.Mesh(gateLateralGeo, torreMaterial);
+        const gateBorda1 = new THREE.Mesh(gateBordaGeo, torreMaterial);
+        const gateBorda2 = new THREE.Mesh(gateBordaGeo, torreMaterial);
+        const gatePorta = new THREE.Mesh(gatePortaGeo, torreMaterial);
 
-    gatePorta.rotateX(angle).translateY( 12.5 ).translateZ( -25.25 );
+        plane.add(gatePorta);
+        gatePorta.rotateX(angle).translateY(12.5).translateZ(-25.25);
 
-    gatePorta.add(gateLateral, gateLateral1, gateBorda1, gateBorda2);
-    gateLateral.translateX( 5 ).translateY( -3 ).translateZ( -3 );
-    gateLateral1.translateX( -5 ).translateY( -3 ).translateZ( -3 );
-    gateBorda1.translateX( 2.5 + 6 ).translateY( -3 ).translateZ( -2.5 );
-    gateBorda2.translateX( -(2.5 + 6) ).translateY( -3 ).translateZ( -2.5 );
+        gatePorta.add(gateLateral, gateLateral1, gateBorda1, gateBorda2);
+        gateLateral.translateX(5).translateY(-3).translateZ(-3);
+        gateLateral1.translateX(-5).translateY(-3).translateZ(-3);
+        gateBorda1.translateX(2.5 + 6).translateY(-3).translateZ(-2.5);
+        gateBorda2.translateX(-(2.5 + 6)).translateY(-3).translateZ(-2.5);
 
-    // Muros:
-    const muroGeometry = new THREE.BoxGeometry(3, 15, 20);
-    const muroFinalGeometry = new THREE.BoxGeometry(3, 15, 18.5);
-    const muroFrontalGeometry = new THREE.BoxGeometry(3, 15, 12);
-    const muroDireta1 = new THREE.Mesh(muroGeometry, torreMaterial);
-    const muroDireta2 = new THREE.Mesh(muroGeometry, torreMaterial);
-    const muroEsquerda1 = new THREE.Mesh(muroGeometry, torreMaterial);
-    const muroFinal1 = new THREE.Mesh(muroFinalGeometry, torreMaterial);
-    const muroFinal2 = new THREE.Mesh(muroFinalGeometry, torreMaterial);
-    const muroFrontal1 = new THREE.Mesh(muroFrontalGeometry, torreMaterial);
-    const muroFrontal2 = new THREE.Mesh(muroFrontalGeometry, torreMaterial);
+        // Ponte de acesso ao portão principal
+        const gateBridge = new THREE.Mesh(
+            new THREE.BoxGeometry(18, 0.1, 7),
+            setDefaultMaterial('darkgray')
+        );
+        gateBridge.position.set(0, 14.95, -23);
+        this.scene.add(gateBridge);
 
-    // Muro Diferente:
-    const muroP1Geo = new THREE.BoxGeometry(2, 15, 4);
-    const muroP2Geo = new THREE.BoxGeometry(3, 15, 14);
-    const muroP1 = new THREE.Mesh(muroP1Geo, torreMaterial);
-    const muroP1p = new THREE.Mesh(muroP1Geo, torreMaterial);
-    const muroP2 = new THREE.Mesh(muroP2Geo, torreMaterial);
+        // --- Muros ---
+        const muroGeometry = new THREE.BoxGeometry(3, 15, 20);
+        const muroFinalGeometry = new THREE.BoxGeometry(3, 15, 18.5);
+        const muroFrontalGeometry = new THREE.BoxGeometry(3, 15, 12);
+        const muroDireta1 = new THREE.Mesh(muroGeometry, torreMaterial);
+        const muroDireta2 = new THREE.Mesh(muroGeometry, torreMaterial);
+        const muroEsquerda1 = new THREE.Mesh(muroGeometry, torreMaterial);
+        const muroFinal1 = new THREE.Mesh(muroFinalGeometry, torreMaterial);
+        const muroFinal2 = new THREE.Mesh(muroFinalGeometry, torreMaterial);
+        const muroFrontal1 = new THREE.Mesh(muroFrontalGeometry, torreMaterial);
+        const muroFrontal2 = new THREE.Mesh(muroFrontalGeometry, torreMaterial);
 
-    plane.add(muroDireta1, muroDireta2, muroEsquerda1, muroFinal1, muroFinal2, muroFrontal1, muroFrontal2, muroP1);
-    muroP1.add(muroP1p, muroP2);
+        // Segmento de muro com a entrada (abertura entre muroP1p e muroP2)
+        const muroP1Geo = new THREE.BoxGeometry(2, 15, 4);
+        const muroP2Geo = new THREE.BoxGeometry(3, 15, 14);
+        const muroP1 = new THREE.Mesh(muroP1Geo, torreMaterial);
+        const muroP1p = new THREE.Mesh(muroP1Geo, torreMaterial);
+        const muroP2 = new THREE.Mesh(muroP2Geo, torreMaterial);
 
-    muroDireta1.rotateX( angle ).translateY( 7.5 ).translateX( -25.75 ).translateZ( 13.75 );
-    muroDireta2.rotateX( angle ).translateY( 7.5 ).translateX( -25.75 ).translateZ( -13.75 );
-    muroEsquerda1.rotateX( angle ).translateY( 7.5 ).translateX( 25.75 ).translateZ( 13.75 ).rotateY( angle*2 );
-    muroFinal1.rotateX( angle ).rotateY( angle ).translateX( -27.25 ).translateZ( 12.5 ).translateY( 7.5 );
-    muroFinal2.rotateX( angle ).rotateY( angle ).translateX( -27.25 ).translateZ( -12.5 ).translateY( 7.5 );
-    muroFrontal1.rotateX( angle ).rotateY( angle ).translateX( 26.75 ).translateZ( 12.5 + 3 ).translateY( 7.5 ).rotateY( angle*2 );
-    muroFrontal2.rotateX( angle ).rotateY( angle ).translateX( 26.75 ).translateZ( -(12.5 + 3) ).translateY( 7.5 ).rotateY( angle*2 );
-    muroP1.rotateX( angle ).rotateY( angle ).translateX( 18 ).translateZ( 25 ).translateY( 7.5 );
-    muroP1p.rotateY( angle ).translateZ( 3 ).translateX( 1 );
-    muroP2.rotateY( angle ).translateZ( -6 ).translateX( -2.5 );
+        plane.add(muroDireta1, muroDireta2, muroEsquerda1, muroFinal1, muroFinal2, muroFrontal1, muroFrontal2, muroP1);
+        muroP1.add(muroP1p, muroP2);
 
-    // Ameias
-    this._addWallMerlons(muroDireta1, 15, 20);
-    this._addWallMerlons(muroDireta2, 15, 20);
-    this._addWallMerlons(muroEsquerda1, 15, 20);
-    this._addWallMerlons(muroFinal1, 15, 18.5);
-    this._addWallMerlons(muroFinal2, 15, 18.5);
-    this._addWallMerlons(muroFrontal1, 15, 12);
-    this._addWallMerlons(muroFrontal2, 15, 12);
+        // Cada muro é posicionado com sua própria combinação de rotateX/rotateY -
+        // os filhos (ameias, passeio) herdam essa transformação automaticamente,
+        // então usamos sempre os eixos locais da própria geometria pra posicioná-los
+        muroDireta1.rotateX(angle).translateY(7.5).translateX(-25.75).translateZ(13.75);
+        muroDireta2.rotateX(angle).translateY(7.5).translateX(-25.75).translateZ(-13.75);
+        muroEsquerda1.rotateX(angle).translateY(7.5).translateX(25.75).translateZ(13.75).rotateY(angle * 2);
+        muroFinal1.rotateX(angle).rotateY(angle).translateX(-27.25).translateZ(12.5).translateY(7.5);
+        muroFinal2.rotateX(angle).rotateY(angle).translateX(-27.25).translateZ(-12.5).translateY(7.5);
+        muroFrontal1.rotateX(angle).rotateY(angle).translateX(26.75).translateZ(12.5 + 3).translateY(7.5).rotateY(angle * 2);
+        muroFrontal2.rotateX(angle).rotateY(angle).translateX(26.75).translateZ(-(12.5 + 3)).translateY(7.5).rotateY(angle * 2);
+        muroP1.rotateX(angle).rotateY(angle).translateX(18).translateZ(25).translateY(7.5);
+        muroP1p.rotateY(angle).translateZ(3).translateX(1);
+        muroP2.rotateY(angle).translateZ(-6).translateX(-2.5);
 
-    this._addWallWalkway(muroDireta1, 15, 20);
-    this._addWallWalkway(muroDireta2, 15, 20);
-    this._addWallWalkway(muroEsquerda1, 15, 20);
-    this._addWallWalkway(muroFinal1, 15, 25);
-    this._addWallWalkway(muroFinal2, 15, 25);
-    this._addWallWalkway(muroFrontal1, 15, 15);
-    this._addWallWalkway(muroFrontal2, 15, 15);
+        // Ameias no topo de cada segmento de muro
+        this._addWallMerlons(muroDireta1, 15, 20);
+        this._addWallMerlons(muroDireta2, 15, 20);
+        this._addWallMerlons(muroEsquerda1, 15, 20);
+        this._addWallMerlons(muroFinal1, 15, 18.5);
+        this._addWallMerlons(muroFinal2, 15, 18.5);
+        this._addWallMerlons(muroFrontal1, 15, 12);
+        this._addWallMerlons(muroFrontal2, 15, 12);
 
-    // Correçao do gate: 
-    const gateBridgeGeo = new THREE.BoxGeometry(18, 0.1, 7);
-    const gateBridgeMat = setDefaultMaterial('darkgray');
-    const gateBridge = new THREE.Mesh(gateBridgeGeo, gateBridgeMat);
-    gateBridge.position.set(0, 14.95, -23);
-    this.scene.add(gateBridge);
+        // Passeio no topo dos muros (mesma altura das ameias) - liga as escadas de
+        // acesso ao muro, dando a volta completa pelo castelo. Em muroFinal1/2 e
+        // muroFrontal1/2 o comprimento passado é maior que o tamanho real da
+        // parede (25 em vez de 18.5, 15 em vez de 12) de propósito: estica o
+        // passeio um pouco além da própria peça pra fechar o gap visual nos
+        // cantos, onde os muros vizinhos nem sempre alinham perfeitamente.
+        this._addWallWalkway(muroDireta1, 15, 20);
+        this._addWallWalkway(muroDireta2, 15, 20);
+        this._addWallWalkway(muroEsquerda1, 15, 20);
+        this._addWallWalkway(muroFinal1, 15, 25);
+        this._addWallWalkway(muroFinal2, 15, 25);
+        this._addWallWalkway(muroFrontal1, 15, 15);
+        this._addWallWalkway(muroFrontal2, 15, 15);
 
-    this._buildInternalBuildings();
-    this._buildStairs();
-    this._buildCorrectedBridges();
+        this._buildInternalBuildings();
+        this._buildStairs();
+        this._buildBridges();
     }
 
+    // Anel de ameias no topo de uma torre cilíndrica
     _addTowerMerlons(torreMesh, radius, merlonCount = 12) {
         const merlonGeometry = new THREE.BoxGeometry(1.2, 2, 1.2);
         const merlonMaterial = setDefaultMaterial('gray');
@@ -173,6 +178,7 @@ export class Ambiente {
         }
     }
 
+    // Ameias ao longo do perímetro do topo de uma torre retangular
     _addBoxMerlons(mesh, width, height, depth, merlonSize = 1, gap = 0.8) {
         const merlonHeight = 2;
         const merlonGeometry = new THREE.BoxGeometry(merlonSize, merlonHeight, merlonSize);
@@ -203,10 +209,11 @@ export class Ambiente {
             }
         };
 
-        addRow(width, true);
-        addRow(depth, false);
+        addRow(width, true);   // bordas frontal/traseira
+        addRow(depth, false);  // bordas laterais
     }
 
+    // Fileira de ameias ao longo do topo de um segmento de parede reta
     _addWallMerlons(mesh, height, length, merlonSize = 1, gap = 2.0) {
         const merlonHeight = 2;
         const merlonGeometry = new THREE.BoxGeometry(merlonSize, merlonHeight, merlonSize);
@@ -220,69 +227,62 @@ export class Ambiente {
 
         for (let i = 0; i < count; i++) {
             const merlon = new THREE.Mesh(merlonGeometry, merlonMaterial);
-            merlon.position.set(-1.0, topY, start + i * step);
+            merlon.position.set(-1.0, topY, start + i * step); // -1.0 = lado de fora, junto às ameias
             mesh.add(merlon);
         }
     }
 
-  _addWallWalkway(mesh, height, length, walkWidth = 3, offsetX = 3, thickness = 0.1) {
-    const walkGeometry = new THREE.BoxGeometry(walkWidth, thickness, length);
-    const walkMaterial = setDefaultMaterial('darkgray');
+    // Piso fino no topo de uma parede, formando o passeio andável (deslocado pro
+    // lado de dentro, X positivo, pra não brigar com as ameias em X=-1.0)
+    _addWallWalkway(mesh, height, length, walkWidth = 3, offsetX = 3, thickness = 0.1) {
+        const walkGeometry = new THREE.BoxGeometry(walkWidth, thickness, length);
+        const walkMaterial = setDefaultMaterial('darkgray');
+        const topY = height / 2 + thickness / 2;
 
-    const topY = height / 2 + thickness / 2; // altura do muro / 2 + metade da espessura da plataforma
+        const walkway = new THREE.Mesh(walkGeometry, walkMaterial);
+        walkway.position.set(offsetX, topY, 0);
 
-    const walkway = new THREE.Mesh(walkGeometry, walkMaterial);
-    // offsetX = 3.75 → mesmo deslocamento em X das landingLeft/landingRight,
-    // então a plataforma encosta exatamente onde as 2 escadas do muro terminam
-    // e passa por dentro das torres de canto (raio 5) e das torres quadradas
-    walkway.position.set(offsetX, topY, 0);
+        mesh.add(walkway);
+    }
 
-    mesh.add(walkway);
-}
-
-    _buildCorrectedBridges() {
+    // Pontes que conectam as áreas elevadas do pátio interno
+    _buildBridges() {
         const floorMaterial = setDefaultMaterial('darkgray');
 
-        // 1. PONTE INFERIOR (Altura Y = 8.25):
-        // Liga as duas construções pela frente, aproveitando o espaço entre elas
+        // Liga as duas construções internas pela frente
         const bridgeAB = new THREE.Mesh(
             new THREE.BoxGeometry(16, 0.5, 3),
             floorMaterial
         );
         bridgeAB.position.set(0, 8, -1.2);
-
         this.scene.add(bridgeAB);
     }
 
+    // Duas construções internas do pátio (Construção A à esquerda, B à direita),
+    // cada uma com segundo andar e porta de entrada estreitada por jambas laterais
     _buildInternalBuildings() {
-
-    // Estrutura teste 
-
-
-    const jambGeo = new THREE.BoxGeometry(3, 6, 1);
-    const jambMat = setDefaultMaterial('gray'); 
-    const jambALeft = new THREE.Mesh(jambGeo, jambMat);
-    const jambBLeft = new THREE.Mesh(jambGeo, jambMat);
-
-    jambALeft.position.set(-18, 3, 3);
-    jambBLeft.position.set(18, 3, 3);
-    this.scene.add(jambALeft, jambBLeft);
-
-    const jambARight = new THREE.Mesh(jambGeo, jambMat);
-    const jambBRight = new THREE.Mesh(jambGeo, jambMat);
-    jambARight.position.set(-10, 3, 3);
-    jambBRight.position.set(10, 3, 3);
-    this.scene.add(jambARight, jambBRight);
-
-    // Fim estrutura teste
-
-
-
-
         const wallMaterial = setDefaultMaterial('gray');
         const floorMaterial = setDefaultMaterial('darkgray');
+        const jambMaterial = setDefaultMaterial('gray');
 
-        // --- CONSTRUÇÃO A (Esquerda) ---
+        // Jambas laterais que estreitam o vão da porta de 12 (largura da parede)
+        // para 5 unidades, centralizado - correção pedida pelo professor, que
+        // achou a porta grande demais na versão anterior (11.5 de largura)
+        const jambGeometry = new THREE.BoxGeometry(3, 6, 1);
+
+        const jambALeft = new THREE.Mesh(jambGeometry, jambMaterial);
+        const jambARight = new THREE.Mesh(jambGeometry, jambMaterial);
+        jambALeft.position.set(-18, 3, 3);
+        jambARight.position.set(-10, 3, 3);
+
+        const jambBLeft = new THREE.Mesh(jambGeometry, jambMaterial);
+        const jambBRight = new THREE.Mesh(jambGeometry, jambMaterial);
+        jambBLeft.position.set(18, 3, 3);
+        jambBRight.position.set(10, 3, 3);
+
+        this.scene.add(jambALeft, jambARight, jambBLeft, jambBRight);
+
+        // --- Construção A (esquerda) ---
         const wallA_Back = new THREE.Mesh(new THREE.BoxGeometry(12, 8, 1), wallMaterial);
         wallA_Back.position.set(-14, 4, -13);
 
@@ -292,6 +292,7 @@ export class Ambiente {
         const wallA_Right = new THREE.Mesh(new THREE.BoxGeometry(1, 8, 16), wallMaterial);
         wallA_Right.position.set(-8, 4, -5);
 
+        // Lintel acima do vão da porta
         const wallA_FrontTop = new THREE.Mesh(new THREE.BoxGeometry(12, 2, 1), wallMaterial);
         wallA_FrontTop.position.set(-14, 7, 3);
 
@@ -301,8 +302,7 @@ export class Ambiente {
         floorA.position.set(-14, 8.25, -5);
         this.scene.add(floorA);
 
-
-        // --- CONSTRUÇÃO B (Direita) ---
+        // --- Construção B (direita) ---
         const wallB_Back = new THREE.Mesh(new THREE.BoxGeometry(12, 8, 1), wallMaterial);
         wallB_Back.position.set(14, 4, -13);
 
@@ -321,9 +321,11 @@ export class Ambiente {
         floorB.position.set(14, 8.25, -5);
         this.scene.add(floorB);
     }
-        
 
-    _buildStairs(){
+    // Escadas do castelo: 2 internas (acesso ao segundo andar das construções) e
+    // 2 de acesso aos muros (esquerda e direita) - todas em blocos pequenos
+    // (0.5 de altura por degrau), tratadas como rampa contínua pelo colisao.js
+    _buildStairs() {
         const stairMaterial = setDefaultMaterial('lightgray');
 
         const createStaircase = (startX, startY, startZ, stepCount, stepWidth, stepHeight, stepDepth, dirZ = 1) => {
@@ -332,26 +334,17 @@ export class Ambiente {
                     new THREE.BoxGeometry(stepWidth, stepHeight, stepDepth),
                     stairMaterial
                 );
-                const posX = startX;
                 const posY = startY + (i * stepHeight) + (stepHeight / 2);
                 const posZ = startZ + (i * stepDepth * dirZ);
 
-                step.position.set(posX, posY, posZ);
+                step.position.set(startX, posY, posZ);
                 this.scene.add(step);
             }
         };
 
-        // Escada interna Construção A
-        createStaircase(-6, 0, -12, 16, 3, 0.5, 0.6, 1);
-
-        // Escada interna Construção B
-        createStaircase(6, 0, -12, 16, 3, 0.5, 0.6, 1);
-
-        // Escada Longa Esquerda aos Muros (X = -22, sobe de Z = -13.5 ate Z = 4.5 sem obstaculos)
-        createStaircase(-22.75, 0, 13.95, 30, 3, 0.5, 0.6, -1);
-
-        // Escada Longa Direita aos Muros (X = +22, sobe de Z = -13.5 ate Z = 4.5 sem obstaculos)
-        createStaircase(22.75, 0, -13.95, 30, 3, 0.5, 0.6, 1);
-  
+        createStaircase(-6, 0, -12, 16, 3, 0.5, 0.6, 1);          // Construção A
+        createStaircase(6, 0, -12, 16, 3, 0.5, 0.6, 1);           // Construção B
+        createStaircase(-22.75, 0, 13.95, 30, 3, 0.5, 0.6, -1);   // Muro esquerdo
+        createStaircase(22.75, 0, -13.95, 30, 3, 0.5, 0.6, 1);    // Muro direito
     }
 }

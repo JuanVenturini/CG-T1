@@ -1,20 +1,15 @@
 import * as THREE from 'three';
-import { initRenderer, 
-         initCamera, 
-         initDefaultBasicLight,
-         setDefaultMaterial,
-         InfoBox,
-         onWindowResize,
-         createGroundPlane,
-         createGroundPlaneXZ
- } from '../libs/util/util.js';
+import {
+    initRenderer,
+    initDefaultBasicLight,
+    setDefaultMaterial,
+    onWindowResize
+} from '../libs/util/util.js';
 import { Ambiente } from './ambiente.js';
 import { CameraController } from './cameraController.js';
 import { ShootingSystem } from './disparos.js';
 import { CollisionSystem } from './colisao.js';
 import { Door } from './porta.js';
-
-
 
 let scene, renderer, material, light;
 
@@ -30,20 +25,20 @@ const cameraControl = new CameraController(renderer, scene);
 const shootingSystem = new ShootingSystem(scene, cameraControl);
 const collisionSystem = new CollisionSystem(scene, cameraControl);
 
-// Instancia as 3 portas ajustadas ao layout visual do pátio
+// As 3 portas do castelo, com animação ao aproximar (ver porta.js)
 const doors = [
-    // 1. Porta Principal
+    // Portão principal: mecanismo de grade (portcullis), sobe verticalmente
     new Door(scene, new THREE.Vector3(0, 0, -30), 0, 5, 8, 0.5, 'porticullis', 8),
 
-   // 2. Porta da Construção A (Esquerda)                                                                                                                                 
- //   new Door(scene, new THREE.Vector3(-19.8, 0, 3), 0, 11.5, 7),
-     new Door(scene, new THREE.Vector3(-11.5, 0, 3), Math.PI, 5, 6, 1, 'hinge', undefined, -1),
+    // Porta da Construção A (esquerda): dobradiça, vão de X=-16.5 a -11.5
+    // (bate exatamente com os jambs em ambiente.js). swingSign=-1 fixa a
+    // direção de abertura, então a porta abre igual não importa de que lado
+    // o jogador se aproxima.
+    new Door(scene, new THREE.Vector3(-11.5, 0, 3), Math.PI, 5, 6, 1, 'hinge', undefined, -1),
 
-    // 3. Porta da Construção B (Direita)
-   // new Door(scene, new THREE.Vector3(8.2, 0, 3), 0, 11.5, 7)
-     new Door(scene, new THREE.Vector3(11.5, 0, 3), 0, 5, 6, 1, 'hinge', undefined, 1)
+    // Porta da Construção B (direita): mesma lógica espelhada, vão de X=11.5 a 16.5
+    new Door(scene, new THREE.Vector3(11.5, 0, 3), 0, 5, 6, 1, 'hinge', undefined, 1)
 ];
-
 
 // Ajusta o aspect da câmera E o tamanho do renderer sempre que a janela for redimensionada
 window.addEventListener('resize', () => onWindowResize(cameraControl.camera, renderer), false);
@@ -73,13 +68,11 @@ function createCrosshair() {
     document.body.appendChild(crosshair);
 }
 
-
-// Relogio para calcular o delta 
+// Relogio para calcular o delta
 const clock = new THREE.Clock();
 
-
 render();
-function render(){
+function render() {
     requestAnimationFrame(render);
 
     const delta = clock.getDelta();

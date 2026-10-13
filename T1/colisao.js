@@ -10,7 +10,11 @@ const STEP_UP_SPEED = 10.0;      // velocidade de acompanhamento ao subir (baixa
 const STEP_DOWN_SPEED = 12.0;    // velocidade ao descer um degrau pequeno
 const STEP_DOWN_THRESHOLD = 1.0; // diferenças de altura até este valor são tratadas como degrau, não queda
 const FALL_SMOOTH_SPEED = 2.5;   // velocidade da queda suave (bloco alto -> baixo)
-const GROUND_RAY_LENGTH = 50;    // alcance do raycast usado para detectar o chão
+
+// Correçao Pos T1:
+const GRAVITY = 28.0;         // aceleração da gravidade (unidades/s²) - ajuste ao "peso" desejado
+const MAX_FALL_SPEED = 45.0;  // velocidade terminal, evita atravessar o chão em quedas muito altas
+const GROUND_RAY_LENGTH = 100; // aumentei: durante a queda a câmera fica bem acima do chão
 
 const STAIR_STEP_HEIGHT = 0.5;
 const STAIR_STEP_DEPTH = 0.6;
@@ -34,6 +38,9 @@ export class CollisionSystem {
 
         // Altura lógica do chão sob os pés do jogador (independente de oscilações de frame)
         this.currentGroundY = cameraController.camera.position.y - PLAYER_HEIGHT;
+
+        this.verticalVelocity = 0;
+        this.isFalling = false;
     }
 
     update(delta) {
@@ -49,6 +56,29 @@ export class CollisionSystem {
 
         this._resolveVerticalPosition(delta, appliedMove);
     }
+
+
+    // Correçao Pos T1:
+
+    _applyGravity(delta, targetY) {
+        this.isFalling = true;
+        this.verticalVelocity = Math.min(this.verticalVelocity + GRAVITY * delta, MAX_FALL_SPEED);
+        this.currentGroundY -= this.verticalVelocity * delta;
+
+        if(this.currentGroundY <= targetY) {
+            this.currentGroundY = targetY;
+            this.verticalVelocity = 0;
+            this.isFalling = false;
+            return true;
+        }
+    return false;
+   }
+
+   _land(){
+    this.verticalVelocity = 0;
+    this.isFalling = false;
+   }
+
 
     // =========================================================================
     // MOVIMENTAÇÃO HORIZONTAL + COLISÃO COM PAREDES (efeito de deslizar)
@@ -155,66 +185,73 @@ export class CollisionSystem {
     // RESOLUÇÃO VERTICAL (altura da câmera a cada frame)
     // =========================================================================
     _resolveVerticalPosition(delta, horizontalMove) {
-        const camera = this.cameraController.camera;
+    const camera = this.cameraController.camera;
 
-        // 1. Jogador está em cima de uma escada conhecida -> usa a rampa contínua
-        const stair = this._getCurrentStair();
+    // 1. Escada: rampa contínua (a menos que ele ainda esteja caindo até ela)
+    const stair = this._getCurrentStair();
 
-        if (stair) {
-            const virtualGroundY = this._getVirtualRampHeight(stair);
-            const diff = virtualGroundY - this.currentGroundY;
+    if (stair) {
+        const virtualGroundY = this._getVirtualRampHeight(stair);
+        const diff = virtualGroundY - this.currentGroundY;
 
-            if (Math.abs(diff) <= MAX_STEP_UP) {
-                const t = 1 - Math.exp(-STEP_UP_SPEED * delta);
-                this.currentGroundY += diff * t;
-                camera.position.y = this.currentGroundY + PLAYER_HEIGHT;
-                return;
-            }
+        if (this.isFalling && diff < 0) {
+            this._applyGravity(delta, virtualGroundY);
+            camera.position.y = this.currentGroundY + PLAYER_HEIGHT;
+            return;
         }
 
-        // 2. Fora de uma escada -> detecta o chão normalmente via raycast
-        const origin = camera.position.clone();
-
-        // Olha um pouco à frente na direção do movimento, para reagir à mudança de
-        // altura um pouco antes de o jogador chegar nela (evita sobressaltos)
-        if (horizontalMove && horizontalMove.lengthSq() > 0.0001) {
-            origin.add(horizontalMove.clone().normalize().multiplyScalar(0.6));
+        if (Math.abs(diff) <= MAX_STEP_UP) {
+            this._land();
+            const t = 1 - Math.exp(-STEP_UP_SPEED * delta);
+            this.currentGroundY += diff * t;
+            camera.position.y = this.currentGroundY + PLAYER_HEIGHT;
+            return;
         }
+    }
 
-        origin.y += 5; // começa a busca acima da cabeça, para não nascer dentro do degrau
+    // 2. Fora de escada: detecta o chão via raycast
+    const origin = camera.position.clone();
 
-        this.raycaster.set(origin, new THREE.Vector3(0, -1, 0));
-        this.raycaster.far = GROUND_RAY_LENGTH;
-        this.raycaster.near = 0;
+    if (horizontalMove && horizontalMove.lengthSq() > 0.0001) {
+        origin.add(horizontalMove.clone().normalize().multiplyScalar(0.6));
+    }
 
-        const hits = this.raycaster.intersectObjects(this.scene.children, true)
-            .filter(hit => !hit.object.userData.isProjectile);
+    origin.y += 5;
 
-        if (hits.length === 0) return;
+    this.raycaster.set(origin, new THREE.Vector3(0, -1, 0));
+    this.raycaster.far = GROUND_RAY_LENGTH;
+    this.raycaster.near = 0;
 
-        // Ignora superfícies absurdamente mais altas que o chão atual (não são "degrau")
-        const validHit = hits.find(hit => (hit.point.y - this.currentGroundY) <= MAX_STEP_UP);
-        if (!validHit) return;
+    const hits = this.raycaster.intersectObjects(this.scene.children, true)
+        .filter(hit => !hit.object.userData.isProjectile);
 
-        const groundY = validHit.point.y;
-        const diff = groundY - this.currentGroundY;
-        const isGoingUp = diff > 0;
+    if (hits.length === 0) return;
 
-        if (isGoingUp && diff > MAX_STEP_UP) return;
+    const validHit = hits.find(hit => (hit.point.y - this.currentGroundY) <= MAX_STEP_UP);
+    if (!validHit) return;
 
-        // Velocidade de suavização: subida e descida pequena ficam "coladas" no chão;
-        // só uma queda de verdade (saindo de um bloco alto) é visivelmente gradual
-        let smoothSpeed;
-        if (isGoingUp) {
-            smoothSpeed = STEP_UP_SPEED;
-        } else if (Math.abs(diff) <= STEP_DOWN_THRESHOLD) {
-            smoothSpeed = STEP_DOWN_SPEED;
-        } else {
-            smoothSpeed = FALL_SMOOTH_SPEED;
-        }
+    const groundY = validHit.point.y;
+    const diff = groundY - this.currentGroundY;
 
-        const t = 1 - Math.exp(-smoothSpeed * delta);
+    // Subindo um degrau: suavização, como antes
+    if (diff > 0) {
+        this._land();
+        const t = 1 - Math.exp(-STEP_UP_SPEED * delta);
         this.currentGroundY += diff * t;
         camera.position.y = this.currentGroundY + PLAYER_HEIGHT;
+        return;
     }
+
+    // Descida pequena (degrau): continua "colada" no chão, sem queda
+    if (!this.isFalling && -diff <= STEP_DOWN_THRESHOLD) {
+        const t = 1 - Math.exp(-STEP_DOWN_SPEED * delta);
+        this.currentGroundY += diff * t;
+        camera.position.y = this.currentGroundY + PLAYER_HEIGHT;
+        return;
+    }
+
+    // Queda de verdade: gravidade
+    this._applyGravity(delta, groundY);
+    camera.position.y = this.currentGroundY + PLAYER_HEIGHT;
+   }
 }

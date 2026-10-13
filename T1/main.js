@@ -71,17 +71,20 @@ function createCrosshair() {
 // Relogio para calcular o delta
 const clock = new THREE.Clock();
 
+
 render();
 function render() {
     requestAnimationFrame(render);
 
     const delta = clock.getDelta();
-    cameraControl.update(delta);     // Camera orbital (quando ativa) e olhar do mouse (PointerLockControls cuida sozinho)
-    collisionSystem.update(delta);   // Movimentaçao em FPP com colisao/deslize + altura suave (escada/queda)
-    shootingSystem.update(delta);    // Atualiza a posiçao dos projeteis e remove os que colidiram/expiraram
+    const clampedDelta = Math.min(delta, 0.1);
+
+    cameraControl.update(clampedDelta);     // Camera orbital (quando ativa) e olhar do mouse (PointerLockControls cuida sozinho)
+    collisionSystem.update(clampedDelta);   // Movimentaçao em FPP com colisao/deslize + altura suave (escada/queda)
+    shootingSystem.update(clampedDelta);    // Atualiza a posiçao dos projeteis e remove os que colidiram/expiraram
 
     // Atualiza o estado de abertura de cada porta com base na posição da câmera
-    doors.forEach(door => door.update(delta, cameraControl.camera.position));
+    doors.forEach(door => door.update(clampedDelta, cameraControl.camera.position));
 
     renderer.render(scene, cameraControl.camera);
 }

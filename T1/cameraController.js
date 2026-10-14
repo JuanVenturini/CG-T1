@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { OrbitControls } from '../../build/jsm/controls/OrbitControls.js';
-import { PointerLockControls } from '../../build/jsm/controls/PointerLockControls.js';
+import { OrbitControls } from 'https://unpkg.com/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+import { PointerLockControls } from 'https://unpkg.com/three@0.160.0/examples/jsm/controls/PointerLockControls.js';
 
 // Controla a câmera em primeira pessoa (WASD + mouse) e a câmera orbital de
 // inspeção (tecla C), incluindo a lógica de movimento e disparo.

@@ -1,0 +1,90 @@
+import * as THREE from 'three';
+import {
+    initRenderer,
+    initDefaultBasicLight,
+    setDefaultMaterial,
+    onWindowResize
+} from '../libs/util/util.js';
+import { Ambiente } from './ambiente.js';
+import { CameraController } from './cameraController.js';
+import { ShootingSystem } from './disparos.js';
+import { CollisionSystem } from './colisao.js';
+import { Door } from './porta.js';
+
+let scene, renderer, material, light;
+
+scene = new THREE.Scene();
+renderer = initRenderer();
+material = setDefaultMaterial();
+light = initDefaultBasicLight(scene);
+
+const ambiente = new Ambiente(scene);
+ambiente.buildCastle();
+
+const cameraControl = new CameraController(renderer, scene);
+const shootingSystem = new ShootingSystem(scene, cameraControl);
+const collisionSystem = new CollisionSystem(scene, cameraControl);
+
+// As 3 portas do castelo, com animação ao aproximar (ver porta.js)
+const doors = [
+    // Portão principal: mecanismo de grade (portcullis), sobe verticalmente
+    new Door(scene, new THREE.Vector3(0, 0, -30), 0, 5, 8, 0.5, 'porticullis', 8),
+
+    // Porta da Construção A (esquerda): dobradiça, vão de X=-16.5 a -11.5
+    // (bate exatamente com os jambs em ambiente.js). swingSign=-1 fixa a
+    // direção de abertura, então a porta abre igual não importa de que lado
+    // o jogador se aproxima.
+    new Door(scene, new THREE.Vector3(-11.5, 0, 3), Math.PI, 5, 6, 1, 'hinge', undefined, -1),
+
+    // Porta da Construção B (direita): mesma lógica espelhada, vão de X=11.5 a 16.5
+    new Door(scene, new THREE.Vector3(11.5, 0, 3), 0, 5, 6, 1, 'hinge', undefined, 1)
+];
+
+// Ajusta o aspect da câmera E o tamanho do renderer sempre que a janela for redimensionada
+window.addEventListener('resize', () => onWindowResize(cameraControl.camera, renderer), false);
+
+// Cria a mira (crosshair) fixa no centro da tela
+createCrosshair();
+
+function createCrosshair() {
+    const crosshair = document.createElement('div');
+    crosshair.id = 'crosshair';
+
+    Object.assign(crosshair.style, {
+        position: 'fixed',
+        top: '50%',
+        left: '50%',
+        width: '6px',
+        height: '6px',
+        marginTop: '-3px',
+        marginLeft: '-3px',
+        borderRadius: '50%',
+        backgroundColor: '#ffffff',
+        border: '1px solid #000000',
+        pointerEvents: 'none', // garante que a mira nao bloqueie cliques/eventos do mouse
+        zIndex: '999'
+    });
+
+    document.body.appendChild(crosshair);
+}
+
+// Relogio para calcular o delta
+const clock = new THREE.Clock();
+
+
+render();
+function render() {
+    requestAnimationFrame(render);
+
+    const delta = clock.getDelta();
+    const clampedDelta = Math.min(delta, 0.1);
+
+    cameraControl.update(clampedDelta);     // Camera orbital (quando ativa) e olhar do mouse (PointerLockControls cuida sozinho)
+    collisionSystem.update(clampedDelta);   // Movimentaçao em FPP com colisao/deslize + altura suave (escada/queda)
+    shootingSystem.update(clampedDelta);    // Atualiza a posiçao dos projeteis e remove os que colidiram/expiraram
+
+    // Atualiza o estado de abertura de cada porta com base na posição da câmera
+    doors.forEach(door => door.update(clampedDelta, cameraControl.camera.position));
+
+    renderer.render(scene, cameraControl.camera);
+}

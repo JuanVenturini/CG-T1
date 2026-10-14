@@ -25,6 +25,18 @@ export class CameraController {
         this.orbit = new OrbitControls(this.camera, renderer.domElement);
         this.orbit.enabled = false;
 
+        // Limites da câmera orbital: impedem chegar perto demais (dentro do castelo)
+        // ou longe demais (castelo some), e impedem passar para baixo do chão
+        this.orbit.minDistance = 15;
+        this.orbit.maxDistance = 100;
+        this.orbit.maxPolarAngle = Math.PI / 2 - 0.05;
+        this.orbit.enableDamping = true;
+
+        // Visão inicial da orbital: olhando para o centro do castelo, de cima e de
+        // longe o bastante para enquadrar o conjunto inteiro
+        this.orbitStartPosition = new THREE.Vector3(0, 45, 70);
+        this.orbitTarget = new THREE.Vector3(0, 8, 0);
+
         this.moveState = {
             forward: false,
             backward: false,
@@ -132,9 +144,11 @@ export class CameraController {
             this.moveState.left = false;
             this.moveState.right = false;
 
-            const forward = new THREE.Vector3();
-            this.camera.getWorldDirection(forward);
-            this.orbit.target.copy(this.camera.position).add(forward.multiplyScalar(5));
+            // Sempre começa numa visão fixa e boa do castelo, em vez de depender de onde
+            // o jogador estava (antes o alvo ficava a 5 unidades à frente, e qualquer
+            // afastamento já cortava o castelo)
+            this.camera.position.copy(this.orbitStartPosition);
+            this.orbit.target.copy(this.orbitTarget);
 
             this.orbit.enabled = true;
             this.orbit.update();

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { setDefaultMaterial } from '../libs/util/util.js';
+import { lambert } from './materiais.js';
 
 // Porta com animação ao aproximar do jogador. Suporta dois mecanismos:
 // - 'hinge': porta comum, gira em torno de uma dobradiça lateral (usada nas
@@ -46,7 +46,7 @@ export class Door {
         this.pivot.add(this.hingeGroup);
 
         const doorGeo = new THREE.BoxGeometry(width, height, depth);
-        const doorMat = setDefaultMaterial('saddlebrown');
+        const doorMat = lambert('saddlebrown');
         this.mesh = new THREE.Mesh(doorGeo, doorMat);
 
         if (this.mechanism === 'hinge') {

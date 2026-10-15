@@ -1,8 +1,7 @@
 import * as THREE from 'three';
+import Stats from '../build/jsm/libs/stats.module.js';
 import {
     initRenderer,
-    initDefaultBasicLight,
-    setDefaultMaterial,
     onWindowResize
 } from '../libs/util/util.js';
 import { Ambiente } from './ambiente.js';
@@ -10,13 +9,19 @@ import { CameraController } from './cameraController.js';
 import { ShootingSystem } from './disparos.js';
 import { CollisionSystem } from './colisao.js';
 import { Door } from './porta.js';
+import { LightingSystem } from './iluminacao.js';
 
-let scene, renderer, material, light;
+let scene, renderer;
 
 scene = new THREE.Scene();
 renderer = initRenderer();
-material = setDefaultMaterial();
-light = initDefaultBasicLight(scene);
+
+// Iluminação dia/noite (tecla H) + sombras. Substitui a luz padrão do T1.
+const lighting = new LightingSystem(scene, renderer);
+
+// Contador de FPS para medir o custo das sombras. Pode ser escondido na entrega.
+const stats = new Stats();
+document.body.appendChild(stats.dom);
 
 const ambiente = new Ambiente(scene);
 ambiente.buildCastle();
@@ -39,6 +44,10 @@ const doors = [
     // Porta da Construção B (direita): mesma lógica espelhada, vão de X=11.5 a 16.5
     new Door(scene, new THREE.Vector3(11.5, 0, 3), 0, 5, 6, 1, 'hinge', undefined, 1)
 ];
+
+// Tudo que já está na cena passa a emitir e receber sombra.
+// (Objetos criados depois, como inimigos e ponte, devem chamar lighting.enableShadows)
+lighting.enableShadows(scene);
 
 // Ajusta o aspect da câmera E o tamanho do renderer sempre que a janela for redimensionada
 window.addEventListener('resize', () => onWindowResize(cameraControl.camera, renderer), false);
@@ -75,6 +84,7 @@ const clock = new THREE.Clock();
 render();
 function render() {
     requestAnimationFrame(render);
+    stats.update();
 
     const delta = clock.getDelta();
     const clampedDelta = Math.min(delta, 0.1);
@@ -82,6 +92,7 @@ function render() {
     cameraControl.update(clampedDelta);     // Camera orbital (quando ativa) e olhar do mouse (PointerLockControls cuida sozinho)
     collisionSystem.update(clampedDelta);   // Movimentaçao em FPP com colisao/deslize + altura suave (escada/queda)
     shootingSystem.update(clampedDelta);    // Atualiza a posiçao dos projeteis e remove os que colidiram/expiraram
+    lighting.update(clampedDelta);          // Transição suave dia <-> noite
 
     // Atualiza o estado de abertura de cada porta com base na posição da câmera
     doors.forEach(door => door.update(clampedDelta, cameraControl.camera.position));

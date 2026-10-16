@@ -16,6 +16,10 @@ const GRAVITY = 28.0;         // aceleração da gravidade (unidades/s²)
 const MAX_FALL_SPEED = 45.0;  // velocidade terminal
 const GROUND_RAY_LENGTH = 100;
 
+// DIAGNÓSTICO: com true, o console (F12) registra toda vez que a câmera entra DENTRO
+// de um objeto sólido (atravessar parede). Deixe false antes de entregar o trabalho.
+const DEBUG_COLLISION = false;
+
 // --- Pulo ---
 // Altura do pulo = JUMP_SPEED² / (2 * GRAVITY) = 9.5² / 56 ≈ 1.6 unidades
 const JUMP_SPEED = 9.5;        // velocidade inicial do pulo (unidades/s)
@@ -24,6 +28,30 @@ const LANDING_TOLERANCE = 0.4; // superfícies até esta altura acima dos pés c
 
 const STAIR_STEP_HEIGHT = 0.5;
 const STAIR_STEP_DEPTH = 0.6;
+const STAIR_HALF_WIDTH = 1.5;     // escadas têm 3 de largura
+
+// --- Colisão horizontal com o corpo inteiro ---
+// Antes havia UM raio na altura do olho: o que ficasse abaixo dele (degraus da escada,
+// ameias) era atravessado, principalmente no pulo, quando o raio sobe junto com o jogador.
+// Agora são vários raios ao longo do corpo, a cada 0.5 (a espessura de um degrau),
+// medidos a partir dos pés.
+const BODY_RAY_HEIGHTS = [0.4, 0.9, 1.4, 1.9, 2.4];
+
+// Obstáculos cujo topo está até esta altura acima dos pés não bloqueiam: o jogador "pisa
+// por cima" (a resolução vertical sobe). Acima disso é parede e bloqueia. Fica abaixo do
+// MAX_STEP_UP de propósito: nada que o raio vertical aceite como degrau pode ser
+// alcançado batendo de frente - era isso que fazia o jogador "subir" paredes e ameias.
+const STEP_CLEARANCE = 1.25;
+
+// No ar (pulo ou queda) ninguém "pisa por cima" de nada: o obstáculo só deixa de bloquear
+// se o topo dele estiver praticamente na altura dos pés. Senão um pulo de 1.6 de altura
+// conseguiria passar por cima de uma ameia de 2.
+const AIR_STEP_CLEARANCE = 0.2;
+
+// Subindo a escada, os degraus não bloqueiam (a rampa virtual cuida da altura). Isso vale
+// só para quem está NA escada ou entrando pela ponta baixa, nunca para quem está embaixo dela.
+const STAIR_ENTRY_MARGIN = 1.5;   // distância antes da ponta baixa em que a escada já "vale"
+const ON_STAIR_TOLERANCE = 1.5;   // quanto a rampa pode estar acima dos pés e ainda contar como "na escada"
 
 const STAIR_CONFIGS = [
     { x: -6,     startZ: -12,   steps: 16, dirZ: 1  }, // escada interna - construção A
@@ -37,6 +65,7 @@ export class CollisionSystem {
         this.scene = scene;
         this.cameraController = cameraController;
         this.raycaster = new THREE.Raycaster();
+        this._tmpBox = new THREE.Box3();
 
         this.currentGroundY = cameraController.camera.position.y - PLAYER_HEIGHT;
 
@@ -51,6 +80,7 @@ export class CollisionSystem {
 
         const desiredMove = controller.getDesiredMovement(delta);
         let appliedMove = new THREE.Vector3();
+        this._dbgHit = null; // diagnóstico: zera o acerto do raio a cada frame
 
         if (desiredMove.lengthSq() > 0) {
             appliedMove = this._moveWithCollision(desiredMove);
@@ -63,6 +93,8 @@ export class CollisionSystem {
         }
 
         this._resolveVerticalPosition(delta, appliedMove);
+
+        if (DEBUG_COLLISION) this._debugCheckInside(desiredMove);
     }
 
     _applyGravity(delta, targetY) {
@@ -89,13 +121,11 @@ export class CollisionSystem {
     // =========================================================================
     _moveWithCollision(desiredMove) {
         const camera = this.cameraController.camera;
-        const origin = camera.position.clone();
-
-        origin.y = this.currentGroundY + PLAYER_HEIGHT * 1.2;
 
         const moveDir = desiredMove.clone().normalize();
         const moveDist = desiredMove.length();
-        const hit = this._raycastHorizontal(origin, moveDir, moveDist + PLAYER_RADIUS);
+        const hit = this._raycastBody(moveDir, moveDist + PLAYER_RADIUS);
+        this._dbgHit = hit; // só para o diagnóstico
 
         let move = desiredMove;
 
@@ -113,7 +143,7 @@ export class CollisionSystem {
 
             if (move.lengthSq() > 0.0001) {
                 const slideDir = move.clone().normalize();
-                const slideHit = this._raycastHorizontal(origin, slideDir, move.length() + PLAYER_RADIUS);
+                const slideHit = this._raycastBody(slideDir, move.length() + PLAYER_RADIUS);
                 if (slideHit) {
                     move = new THREE.Vector3();
                 }
@@ -124,17 +154,89 @@ export class CollisionSystem {
         return move;
     }
 
-    _raycastHorizontal(origin, direction, maxDistance) {
+    // A arma (e qualquer filho da câmera) não pode bloquear o próprio jogador
+    _isPartOfPlayer(obj) {
+        const camera = this.cameraController.camera;
+        for (let p = obj; p; p = p.parent) {
+            if (p === camera) return true;
+        }
+        return false;
+    }
+
+    // Topo (maior Y no mundo) do próprio mesh, sem contar os filhos
+    _objectTopY(obj) {
+        const geometry = obj.geometry;
+        if (!geometry) return Infinity;
+        if (!geometry.boundingBox) geometry.computeBoundingBox();
+
+        this._tmpBox.copy(geometry.boundingBox).applyMatrix4(obj.matrixWorld);
+        return this._tmpBox.max.y;
+    }
+
+    // Se o jogador está NA escada (ou entrando pela ponta baixa), devolve a altura da
+    // rampa ali. Quem está EMBAIXO dela (rampa bem acima dos pés) não conta como "na escada".
+    _getStairContext() {
+        const { x, z } = this.cameraController.camera.position;
+
+        for (const stair of STAIR_CONFIGS) {
+            if (Math.abs(x - stair.x) > STAIR_HALF_WIDTH) continue;
+
+            const length = (stair.steps - 1) * STAIR_STEP_DEPTH;
+            const endZ = stair.startZ + length * stair.dirZ;
+
+            let minZ = Math.min(stair.startZ, endZ);
+            let maxZ = Math.max(stair.startZ, endZ);
+
+            // Margem antes da ponta baixa (onde o jogador começa a subir)
+            if (stair.dirZ > 0) minZ -= STAIR_ENTRY_MARGIN;
+            else maxZ += STAIR_ENTRY_MARGIN;
+
+            if (z < minZ || z > maxZ) continue;
+
+            const rampY = this._getVirtualRampHeight(stair);
+            if (rampY - this.currentGroundY <= ON_STAIR_TOLERANCE) return { stair, rampY };
+        }
+
+        return null;
+    }
+
+    // Raios horizontais ao longo do corpo (ver BODY_RAY_HEIGHTS). Devolve o acerto mais
+    // próximo que deve bloquear, ou null.
+    _raycastBody(direction, maxDistance) {
         if (direction.lengthSq() === 0) return null;
 
-        this.raycaster.set(origin, direction);
-        this.raycaster.far = maxDistance;
-        this.raycaster.near = 0;
+        const position = this.cameraController.camera.position;
+        const feetY = this.currentGroundY;
 
-        const hits = this.raycaster.intersectObjects(this.scene.children, true)
-            .filter(hit => !hit.object.userData.isProjectile);
+        // Até que altura um obstáculo é "pisável" (degrau) em vez de parede
+        const stairContext = this._getStairContext();
+        const referenceY = stairContext ? Math.max(feetY, stairContext.rampY) : feetY;
+        const inAir = this.isJumping || this.isFalling;
+        const stepLimitY = referenceY + (inAir ? AIR_STEP_CLEARANCE : STEP_CLEARANCE);
 
-        return hits.length > 0 ? hits[0] : null;
+        let nearest = null;
+
+        for (const height of BODY_RAY_HEIGHTS) {
+            const origin = new THREE.Vector3(position.x, feetY + height, position.z);
+
+            this.raycaster.set(origin, direction);
+            this.raycaster.far = maxDistance;
+            this.raycaster.near = 0;
+
+            const hits = this.raycaster.intersectObjects(this.scene.children, true);
+
+            for (const hit of hits) {
+                const obj = hit.object;
+                if (obj.userData.isProjectile || this._isPartOfPlayer(obj)) continue;
+                if (stairContext && obj.userData.isStairStep) continue; // a rampa virtual cuida da subida
+                if (this._objectTopY(obj) <= stepLimitY) continue;      // baixo o bastante para pisar por cima
+
+                if (!nearest || hit.distance < nearest.distance) nearest = hit;
+                break; // primeiro acerto válido deste raio
+            }
+        }
+
+        return nearest;
     }
 
     // =========================================================================
@@ -172,8 +274,122 @@ export class CollisionSystem {
     }
 
     // =========================================================================
-    // RESOLUÇÃO VERTICAL
+    // DIAGNÓSTICO (só roda com DEBUG_COLLISION = true; não altera o comportamento)
     // =========================================================================
+
+    _dbgRound(v) { return Math.round(v * 100) / 100; }
+
+    _dbgDescribe(obj) {
+        const g = obj.geometry;
+        const params = g && g.parameters ? JSON.stringify(g.parameters) : '';
+        const w = new THREE.Vector3();
+        obj.getWorldPosition(w);
+        return `${g ? g.type : obj.type} ${params} @mundo(${this._dbgRound(w.x)}, ${this._dbgRound(w.y)}, ${this._dbgRound(w.z)})`;
+    }
+
+    // Monta (uma vez) a lista de caixas dos objetos que o jogador não deveria atravessar.
+    // Usa só a geometria PRÓPRIA de cada mesh (sem os filhos), senão o plano do chão
+    // - que tem o castelo inteiro como filho - viraria uma caixa gigante.
+    _debugBuildBoxes() {
+        this._dbgBoxes = [];
+        this._dbgInside = new Set();
+        const cam = this.cameraController.camera;
+
+        this.scene.updateMatrixWorld(true);
+        this.scene.traverse((obj) => {
+            if (!obj.isMesh || !obj.geometry || obj.userData.isProjectile) return;
+            // ignora a arma e qualquer filho da câmera
+            for (let p = obj.parent; p; p = p.parent) if (p === cam) return;
+
+            if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
+            const box = obj.geometry.boundingBox.clone().applyMatrix4(obj.matrixWorld);
+
+            // ignora superfícies finas (chão, passadiço): o corpo nunca fica "dentro" delas
+            if (box.max.y - box.min.y < 0.4) return;
+
+            this._dbgBoxes.push({ obj, box });
+        });
+
+        console.log(`[COLISAO-DEBUG] ligado: ${this._dbgBoxes.length} objetos monitorados. ` +
+            'Se a entrada for numa PORTA, pode ignorar (a porta se mexe).');
+    }
+
+    _dbgIsInside(entry, p) {
+        if (!entry.box.containsPoint(p)) return false;
+
+        // Cilindros (torres): a caixa tem cantos vazios, então confere o raio de verdade
+        const g = entry.obj.geometry;
+        if (g && g.type === 'CylinderGeometry') {
+            const c = entry.box.getCenter(new THREE.Vector3());
+            return Math.hypot(p.x - c.x, p.z - c.z) <= g.parameters.radiusTop;
+        }
+        return true;
+    }
+
+    _debugCheckInside(desiredMove) {
+        if (!this._dbgBoxes) this._debugBuildBoxes();
+
+        const cam = this.cameraController.camera.position;
+        const stair = this._getCurrentStair();
+
+        // Registra a entrada no retângulo de uma escada (de onde veio, a que altura)
+        if (stair !== this._dbgLastStair) {
+            if (stair) {
+                const ramp = this._getVirtualRampHeight(stair);
+                console.log(`[COLISAO-DEBUG] entrou no retângulo da escada x=${stair.x} | pos(${this._dbgRound(cam.x)}, ${this._dbgRound(cam.z)})` +
+                    ` | pés=${this._dbgRound(this.currentGroundY)} rampa=${this._dbgRound(ramp)} diff=${this._dbgRound(ramp - this.currentGroundY)}` +
+                    ` | movimento=(${this._dbgRound(desiredMove.x)}, ${this._dbgRound(desiredMove.z)})`);
+            }
+            this._dbgLastStair = stair;
+        }
+
+        // Sobre a rampa o jogador "atravessa" os degraus de propósito: não registra
+        const onRamp = stair && Math.abs(this._getVirtualRampHeight(stair) - this.currentGroundY) <= 1.2;
+        if (onRamp) return;
+
+        // Três pontos do corpo: pés, meio e olho
+        const points = [
+            ['pés', new THREE.Vector3(cam.x, this.currentGroundY + 0.3, cam.z)],
+            ['meio do corpo', new THREE.Vector3(cam.x, this.currentGroundY + 1.0, cam.z)],
+            ['olho', new THREE.Vector3(cam.x, cam.y, cam.z)]
+        ];
+
+        for (const entry of this._dbgBoxes) {
+            let insideLabel = null;
+            for (const [label, point] of points) {
+                if (this._dbgIsInside(entry, point)) { insideLabel = label; break; }
+            }
+
+            const wasInside = this._dbgInside.has(entry.obj);
+            if (insideLabel && !wasInside) {
+                this._dbgInside.add(entry.obj);
+                this._debugLogEntry(entry, insideLabel, desiredMove);
+            } else if (!insideLabel && wasInside) {
+                this._dbgInside.delete(entry.obj);
+            }
+        }
+    }
+
+    _debugLogEntry(entry, label, desiredMove) {
+        const r = (v) => this._dbgRound(v);
+        const p = this.cameraController.camera.position;
+        const b = entry.box;
+        const stair = this._getCurrentStair();
+        const hit = this._dbgHit;
+
+        console.groupCollapsed(`[COLISAO-DEBUG] ENTROU em objeto sólido (${label}) | cam(${r(p.x)}, ${r(p.y)}, ${r(p.z)})`);
+        console.log('objeto:', this._dbgDescribe(entry.obj));
+        console.log('caixa: x[', r(b.min.x), r(b.max.x), '] y[', r(b.min.y), r(b.max.y), '] z[', r(b.min.z), r(b.max.z), ']');
+        console.log('pulando?', this.isJumping, '| caindo?', this.isFalling,
+            '| vel. vertical:', r(this.verticalVelocity), '| chão lógico (pés):', r(this.currentGroundY));
+        console.log('movimento desejado neste frame:', r(desiredMove.length()),
+            '| velocidade atual:', r(this.cameraController.currentSpeed));
+        console.log('raio horizontal deste frame:',
+            hit ? `acertou a ${r(hit.distance)} de distância -> ${this._dbgDescribe(hit.object)}` : 'NÃO acertou nada');
+        console.log('dentro do retângulo de uma escada?', stair ? `sim (x=${stair.x})` : 'não');
+        console.groupEnd();
+    }
+
     // =========================================================================
     // PULO
     // =========================================================================
@@ -185,16 +401,18 @@ export class CollisionSystem {
         this.raycaster.near = 0;
 
         return this.raycaster.intersectObjects(this.scene.children, true)
-            .filter(hit => !hit.object.userData.isProjectile && !hit.object.userData.isDoor);
+            .filter(hit => !hit.object.userData.isProjectile && !hit.object.userData.isDoor
+                && !this._isPartOfPlayer(hit.object));
     }
 
     // Altura do chão sob o jogador durante o pulo, considerando só superfícies
     // até maxY (altura dos pés no início do frame + tolerância). Usar o início do
     // frame evita atravessar o chão em quedas rápidas (tunneling).
+    //
+    // Usa só a geometria real (raycast). A rampa virtual das escadas NÃO entra
+    // aqui: o passadiço do muro passa por cima do retângulo da escada, e usar a
+    // altura da rampa fazia o jogador atravessar o passadiço ao pular nele.
     _findFloorY(maxY) {
-        const stair = this._getCurrentStair();
-        if (stair) return this._getVirtualRampHeight(stair);
-
         const origin = this.cameraController.camera.position.clone();
         origin.y += 2.0;
 
@@ -254,7 +472,12 @@ export class CollisionSystem {
             const diff = virtualGroundY - this.currentGroundY;
 
             if (this.isFalling && diff < 0) {
-                this._applyGravity(delta, virtualGroundY);
+                // A rampa só vale como chão se não houver uma superfície real acima
+                // dela (o passadiço do muro passa por cima da escada): neste caso
+                // pousa na superfície mais alta, e não atravessa o passadiço
+                const realFloorY = this._findFloorY(this.currentGroundY + LANDING_TOLERANCE);
+                const targetY = realFloorY !== null ? Math.max(virtualGroundY, realFloorY) : virtualGroundY;
+                this._applyGravity(delta, targetY);
                 camera.position.y = this.currentGroundY + PLAYER_HEIGHT;
                 return;
             }
@@ -285,6 +508,7 @@ export class CollisionSystem {
             .filter(hit => {
                 // Ignora projéteis e portas abertas/movéis para não usar o topo da porta como chão
                 if (hit.object.userData.isProjectile || hit.object.userData.isDoor) return false;
+                if (this._isPartOfPlayer(hit.object)) return false; // a arma não é chão
                 return true;
             });
 

@@ -336,6 +336,9 @@ export class Ambiente {
                 const posZ = startZ + (i * stepDepth * dirZ);
 
                 step.position.set(startX, posY, posZ);
+                // Marca o degrau: a colisão não o trata como parede para quem está subindo
+                // (a altura vem da rampa virtual), mas bloqueia quem tenta passar por ele
+                step.userData.isStairStep = true;
                 this.scene.add(step);
             }
         };

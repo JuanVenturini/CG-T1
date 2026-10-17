@@ -205,6 +205,7 @@ export class CollisionSystem {
     _raycastBody(direction, maxDistance) {
         if (direction.lengthSq() === 0) return null;
 
+        
         const position = this.cameraController.camera.position;
         const feetY = this.currentGroundY;
 
@@ -218,7 +219,7 @@ export class CollisionSystem {
 
         for (const height of BODY_RAY_HEIGHTS) {
             const origin = new THREE.Vector3(position.x, feetY + height, position.z);
-
+            
             this.raycaster.set(origin, direction);
             this.raycaster.far = maxDistance;
             this.raycaster.near = 0;
@@ -227,6 +228,7 @@ export class CollisionSystem {
 
             for (const hit of hits) {
                 const obj = hit.object;
+                if (obj.userData.noCollision) continue;
                 if (obj.userData.isProjectile || this._isPartOfPlayer(obj)) continue;
                 if (stairContext && obj.userData.isStairStep) continue; // a rampa virtual cuida da subida
                 if (this._objectTopY(obj) <= stepLimitY) continue;      // baixo o bastante para pisar por cima
@@ -402,7 +404,8 @@ export class CollisionSystem {
 
         return this.raycaster.intersectObjects(this.scene.children, true)
             .filter(hit => !hit.object.userData.isProjectile && !hit.object.userData.isDoor
-                && !this._isPartOfPlayer(hit.object));
+              && !hit.object.userData.noCollision
+              && !this._isPartOfPlayer(hit.object));
     }
 
     // Altura do chão sob o jogador durante o pulo, considerando só superfícies
@@ -508,6 +511,8 @@ export class CollisionSystem {
             .filter(hit => {
                 // Ignora projéteis e portas abertas/movéis para não usar o topo da porta como chão
                 if (hit.object.userData.isProjectile || hit.object.userData.isDoor) return false;
+                // Jogador nao ficar preso no inimigos
+                if (hit.object.userData.noCollision) return false;
                 if (this._isPartOfPlayer(hit.object)) return false; // a arma não é chão
                 return true;
             });
@@ -526,6 +531,7 @@ export class CollisionSystem {
 
         if (!validHit) return;
 
+        
         const groundY = validHit.point.y;
         const diff = groundY - this.currentGroundY;
 

@@ -102,18 +102,30 @@ export class ShootingSystem {
             // paredes finas em alta velocidade (evita "tunelamento")
             this.raycaster.set(projectile.mesh.position, step.clone().normalize());
             const hits = this.raycaster
-                .intersectObjects(this.scene.children, true)
-                .filter(hit => !hit.object.userData.isProjectile);
+            .intersectObjects(this.scene.children, true)
+            .filter(hit => {
+           const o = hit.object;
+             if (o.userData.isProjectile) return false;
+             if (o.userData.enemy) return o.userData.enemy.isHittable(); // inimigo morto/escondido não segura o tiro
+              return !o.userData.noCollision;                             // chaves
+           });
 
             const hitWall = hits.length > 0 && hits[0].distance <= stepLength;
 
             projectile.mesh.position.add(step);
             projectile.distanceTraveled += stepLength;
 
+            if (hitWall) {
+          const enemy = hits[0].object.userData.enemy;
+          if (enemy) enemy.takeDamage(1);
+            }
+            
             if (hitWall || projectile.distanceTraveled >= MAX_DISTANCE) {
                 this.scene.remove(projectile.mesh);
                 this.projectiles.splice(i, 1);
             }
+
+
         }
     }
 }

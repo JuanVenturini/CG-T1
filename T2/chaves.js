@@ -1,0 +1,84 @@
+import * as THREE from 'three';
+
+// Chaves do T2: esfera com emissão de luz solta pelos inimigos ao morrer.
+// O jogador coleta ao chegar perto; um contador no canto da tela mostra quantas
+// chaves ele carrega. (As chaves são a exceção à regra "tudo Lambert sem emissive":
+// aqui usamos MeshLambertMaterial com o parâmetro emissive.)
+
+const PICKUP_RADIUS = 2.5;   // distância (3D, até a câmera) para coletar
+const KEY_COLOR = 0xffd23f;
+
+export class KeySystem {
+    constructor(scene, cameraController) {
+        this.scene = scene;
+        this.cameraController = cameraController;
+
+        this.keys = [];        // { mesh, baseY, phase }
+        this.collected = 0;
+        this.time = 0;
+
+        this.geometry = new THREE.SphereGeometry(0.3, 20, 20);
+        this._createHud();
+    }
+
+    // Cria uma chave na posição dada (chamado pelo EnemySystem quando um inimigo morre)
+    spawn(position) {
+        const material = new THREE.MeshLambertMaterial({
+            color: KEY_COLOR,
+            emissive: KEY_COLOR,
+            emissiveIntensity: 1
+        });
+
+        const mesh = new THREE.Mesh(this.geometry, material);
+        mesh.position.copy(position);
+        mesh.userData.noCollision = true; // não bloqueia jogador nem disparos
+        this.scene.add(mesh);
+
+        this.keys.push({ mesh, baseY: position.y, phase: Math.random() * Math.PI * 2 });
+    }
+
+    update(delta) {
+        this.time += delta;
+        const player = this.cameraController.camera.position;
+
+        for (let i = this.keys.length - 1; i >= 0; i--) {
+            const key = this.keys[i];
+
+            // Bob suave + pulso do brilho, para a chave chamar atenção
+            key.mesh.position.y = key.baseY + Math.sin(this.time * 3 + key.phase) * 0.12;
+            key.mesh.material.emissiveIntensity = 1.2 + Math.sin(this.time * 4 + key.phase) * 0.4;
+
+            if (key.mesh.position.distanceTo(player) <= PICKUP_RADIUS) {
+                this.scene.remove(key.mesh);
+                key.mesh.material.dispose();
+                this.keys.splice(i, 1);
+
+                this.collected++;
+                this._updateHud();
+            }
+        }
+    }
+
+    _createHud() {
+        this.hud = document.createElement('div');
+        Object.assign(this.hud.style, {
+            position: 'fixed',
+            top: '12px',
+            right: '12px',
+            padding: '4px 12px',
+            borderRadius: '6px',
+            background: 'rgba(0, 0, 0, 0.45)',
+            color: '#ffd23f',
+            font: 'bold 18px sans-serif',
+            pointerEvents: 'none',
+            zIndex: '999'
+        });
+        this.hud.id = 'keys-hud';
+        document.body.appendChild(this.hud);
+        this._updateHud();
+    }
+
+    _updateHud() {
+        this.hud.textContent = `🔑 Chaves: ${this.collected}`;
+    }
+}

@@ -10,6 +10,8 @@ import { ShootingSystem } from './disparos.js';
 import { CollisionSystem } from './colisao.js';
 import { Door } from './porta.js';
 import { LightingSystem } from './iluminacao.js';
+import { KeySystem } from './chaves.js';
+import { EnemySystem } from './inimigos.js';
 
 let scene, renderer;
 
@@ -18,6 +20,8 @@ renderer = initRenderer();
 
 // Iluminação dia/noite (tecla H) + sombras. Substitui a luz padrão do T1.
 const lighting = new LightingSystem(scene, renderer);
+
+
 
 // Contador de FPS para medir o custo das sombras. Pode ser escondido na entrega.
 const stats = new Stats();
@@ -29,6 +33,12 @@ ambiente.buildCastle();
 const cameraControl = new CameraController(renderer, scene);
 const shootingSystem = new ShootingSystem(scene, cameraControl);
 const collisionSystem = new CollisionSystem(scene, cameraControl);
+
+
+const keySystem = new KeySystem(scene, cameraControl);
+const enemySystem = new EnemySystem(scene, lighting, keySystem);
+enemySystem.load();
+
 
 // As 3 portas do castelo, com animação ao aproximar (ver porta.js)
 const doors = [
@@ -85,6 +95,7 @@ render();
 function render() {
     requestAnimationFrame(render);
     stats.update();
+    
 
     const delta = clock.getDelta();
     const clampedDelta = Math.min(delta, 0.1);
@@ -93,6 +104,8 @@ function render() {
     collisionSystem.update(clampedDelta);   // Movimentaçao em FPP com colisao/deslize + altura suave (escada/queda)
     shootingSystem.update(clampedDelta);    // Atualiza a posiçao dos projeteis e remove os que colidiram/expiraram
     lighting.update(clampedDelta);          // Transição suave dia <-> noite
+    enemySystem.update(clampedDelta);
+    keySystem.update(clampedDelta);
 
     // Atualiza o estado de abertura de cada porta com base na posição da câmera
     doors.forEach(door => door.update(clampedDelta, cameraControl.camera.position));

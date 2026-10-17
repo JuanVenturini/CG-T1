@@ -1,131 +1,170 @@
 import * as THREE from 'three';
-import { setDefaultMaterial } from '../libs/util/util.js';
+import { Besta } from './besta.js';
 
 const SHOT_SPEED = 50;        // unidades por segundo
-const MAX_DISTANCE = 100;     // distancia maxima antes da esfera desaparecer sozinha
-const FIRE_COOLDOWN = 0.25;   // segundos minimos entre disparos (evita rajadas em cliques muito rapidos)
+const MAX_DISTANCE = 100;     // distância máxima antes do dardo desaparecer sozinho
+const AIM_RANGE = 100;        // alcance usado para achar o ponto que a mira está apontando
 
-// Sistema de disparos: arma presa à câmera, projéteis saindo na direção da
-// mira ao clicar, com colisão real (raycaster) contra o cenário.
+const EMBED_DEPTH = 0.12;     // quanto a ponta do dardo entra na parede ao acertar
+const MAX_STUCK = 20;         // máximo de dardos cravados ao mesmo tempo
+const STUCK_LIFETIME = 5;     // segundos até o dardo cravado sumir
+
+const SCREEN_CENTER = new THREE.Vector2(0, 0);
+const BOLT_FORWARD = new THREE.Vector3(0, 0, -1); // a ponta do dardo aponta para -Z no modelo
+
+// Sistema de disparos: besta presa à câmera (ver besta.js), dardos saindo na direção da
+// mira ao clicar (qualquer botão do mouse), com colisão real (raycaster) contra o cenário
+// e contra os inimigos. O tempo de recarga é controlado pela própria besta.
 export class ShootingSystem {
     constructor(scene, cameraController) {
         this.scene = scene;
         this.cameraController = cameraController;
 
-        this.projectiles = []; // { mesh, velocity, distanceTraveled }
+        this.projectiles = []; // { mesh, direction, velocity, distanceTraveled }
+        this.stuck = [];       // { mesh, life } - dardos cravados em paredes/chão
         this.raycaster = new THREE.Raycaster();
 
-        this._timeSinceLastShot = FIRE_COOLDOWN; // permite atirar assim que o jogo carrega
-
-        this._createGun();
-        this._initEventListeners();
-    }
-
-    _createGun() {
-        // A camera precisa estar na cena para que seus filhos (a arma) sejam renderizados
+        // A câmera precisa estar na cena para que seus filhos (a besta) sejam renderizados
         if (!this.cameraController.camera.parent) {
             this.scene.add(this.cameraController.camera);
         }
 
-        // Cilindro simples representando a arma (geometria provisória, conforme enunciado)
-        const gunGeometry = new THREE.CylinderGeometry(0.05, 0.08, 0.6, 12);
-        const gunMaterial = setDefaultMaterial('blue');
-        this.gun = new THREE.Mesh(gunGeometry, gunMaterial);
+        this.besta = new Besta(this.cameraController.camera);
+        this.besta.load().catch((error) => {
+            console.error('[besta] não consegui carregar assets/besta.glb', error);
+        });
 
-        // Cylinder nasce deitado no eixo Y; rotaciona pra apontar para frente (eixo -Z da camera)
-        // com a ponta mais fina (radiusTop) voltada para o lado de fora, como um cano de arma
-        this.gun.rotation.x = -Math.PI / 2;
-
-        // Posiciona no canto inferior direito da tela, um pouco a frente da camera
-        this.gun.position.set(0.3, -0.3, -0.6);
-
-        this.cameraController.camera.add(this.gun);
+        this._initEventListeners();
     }
 
     _initEventListeners() {
         document.addEventListener('mousedown', (event) => {
-            // Botao esquerdo (0) ou direito (2) - os dois atiram
-            if (event.button === 0 || event.button === 2) {
-                this._shoot();
-            }
+            // Qualquer botão do mouse atira (esquerdo, meio ou direito)
+            if (event.button === 1) event.preventDefault();
+            this._shoot();
         });
 
-        // Evita que o menu de contexto do navegador abra ao clicar com o botao direito
+        // Evita que o menu de contexto do navegador abra ao clicar com o botão direito
         document.addEventListener('contextmenu', (event) => event.preventDefault());
+    }
+
+    // O que um dardo pode atingir: cenário e inimigos vivos/visíveis (não atinge a besta,
+    // chaves, barras de vida, outros dardos nem inimigos escondidos/mortos)
+    _isSolid(obj) {
+        if (obj.userData.isProjectile) return false;
+        if (obj.userData.enemy) return obj.userData.enemy.isHittable();
+        return !obj.userData.noCollision;
+    }
+
+    // Ponto que a mira (centro da tela) está apontando. Assim o dardo, que sai da besta
+    // (canto da tela), vai até onde o crosshair mostra, e não paralelo a ele.
+    _getAimPoint(cameraDirection) {
+        const camera = this.cameraController.camera;
+
+        this.raycaster.setFromCamera(SCREEN_CENTER, camera);
+        this.raycaster.near = 0;
+        this.raycaster.far = AIM_RANGE;
+
+        const hit = this.raycaster
+            .intersectObjects(this.scene.children, true)
+            .find((h) => this._isSolid(h.object));
+
+        if (hit) return hit.point.clone();
+        return camera.position.clone().addScaledVector(cameraDirection, AIM_RANGE);
     }
 
     _shoot() {
         const controller = this.cameraController;
 
-        // So atira em primeira pessoa e com o ponteiro travado
+        // Só atira em primeira pessoa, com o ponteiro travado e com o dardo na besta
         if (controller.mode !== 'FPP' || !controller.fppControls.isLocked) return;
-        if (this._timeSinceLastShot < FIRE_COOLDOWN) return;
+        if (!this.besta.canFire()) return;
 
-        this._timeSinceLastShot = 0;
+        const cameraDirection = controller.getShootingDirection();
+        const spawn = this.besta.getMuzzleWorldPosition();
 
-        const direction = controller.getShootingDirection();
+        // Direção: do dardo até o ponto da mira. Se o alvo estiver colado na câmera
+        // (parede encostada), usa a direção da câmera para não atirar para trás.
+        const toAim = this._getAimPoint(cameraDirection).sub(spawn);
+        const direction = toAim.dot(cameraDirection) < 1
+            ? cameraDirection.clone()
+            : toAim.normalize();
 
-        const sphereGeometry = new THREE.SphereGeometry(0.25, 12, 12);
-        const sphereMaterial = setDefaultMaterial('yellow');
-        const sphere = new THREE.Mesh(sphereGeometry, sphereMaterial);
-        sphere.userData.isProjectile = true; // usado no raycast pra nao colidir consigo mesmo
-
-        // Nasce na posicao mundial da propria arma
-        const spawnPosition = new THREE.Vector3();
-        this.gun.getWorldPosition(spawnPosition);
-        sphere.position.copy(spawnPosition);
-
-        this.scene.add(sphere);
+        const mesh = this.besta.createProjectile();
+        mesh.position.copy(spawn);
+        mesh.quaternion.setFromUnitVectors(BOLT_FORWARD, direction); // ponta do dardo na direção do voo
+        this.scene.add(mesh);
 
         this.projectiles.push({
-            mesh: sphere,
+            mesh,
+            direction,
             velocity: direction.clone().multiplyScalar(SHOT_SPEED),
             distanceTraveled: 0
         });
+
+        this.besta.onFired(); // troca para a besta vazia e inicia a recarga
     }
 
-    // Roda a cada frame: avança cada projétil, checa colisão contra o cenário
-    // (parede/chão) e remove os que colidiram ou já passaram da distância máxima
+    // Dardo que acertou cenário: fica cravado um tempo, com a ponta dentro da superfície
+    _stickInSurface(projectile, hit) {
+        const mesh = projectile.mesh;
+        const halfLength = this.besta.projectileLength / 2;
+
+        mesh.position.copy(hit.point).addScaledVector(projectile.direction, EMBED_DEPTH - halfLength);
+        this.stuck.push({ mesh, life: STUCK_LIFETIME });
+
+        if (this.stuck.length > MAX_STUCK) {
+            this.scene.remove(this.stuck.shift().mesh);
+        }
+    }
+
+    // Roda a cada frame: besta (recarga/recuo), dardos em voo e dardos cravados
     update(delta) {
-        this._timeSinceLastShot += delta;
+        // A besta só aparece em primeira pessoa (evita ela flutuar na frente da câmera orbital)
+        this.besta.setVisible(this.cameraController.mode === 'FPP');
+        this.besta.update(delta);
 
-        // A arma só aparece em primeira pessoa (evita ela flutuar na frente da camera orbital)
-        this.gun.visible = (this.cameraController.mode === 'FPP');
-
-        // Percorre de tras pra frente pra poder remover elementos do array com seguranca
+        // Percorre de trás pra frente para poder remover elementos do array com segurança
         for (let i = this.projectiles.length - 1; i >= 0; i--) {
             const projectile = this.projectiles[i];
             const step = projectile.velocity.clone().multiplyScalar(delta);
             const stepLength = step.length();
 
-            // Raycast do ponto atual ate o proximo ponto do frame, pra nao atravessar
+            // Raycast do ponto atual até o próximo ponto do frame, para não atravessar
             // paredes finas em alta velocidade (evita "tunelamento")
-            this.raycaster.set(projectile.mesh.position, step.clone().normalize());
-            const hits = this.raycaster
-            .intersectObjects(this.scene.children, true)
-            .filter(hit => {
-           const o = hit.object;
-             if (o.userData.isProjectile) return false;
-             if (o.userData.enemy) return o.userData.enemy.isHittable(); // inimigo morto/escondido não segura o tiro
-              return !o.userData.noCollision;                             // chaves
-           });
+            this.raycaster.set(projectile.mesh.position, projectile.direction);
+            this.raycaster.near = 0;
+            this.raycaster.far = stepLength;
 
-            const hitWall = hits.length > 0 && hits[0].distance <= stepLength;
+            const hit = this.raycaster
+                .intersectObjects(this.scene.children, true)
+                .find((h) => this._isSolid(h.object));
 
             projectile.mesh.position.add(step);
             projectile.distanceTraveled += stepLength;
 
-            if (hitWall) {
-          const enemy = hits[0].object.userData.enemy;
-          if (enemy) enemy.takeDamage(1);
-            }
-            
-            if (hitWall || projectile.distanceTraveled >= MAX_DISTANCE) {
+            if (hit) {
+                this.projectiles.splice(i, 1);
+
+                const enemy = hit.object.userData.enemy;
+                if (enemy) {
+                    enemy.takeDamage(1);
+                    this.scene.remove(projectile.mesh); // dardo some ao acertar o inimigo
+                } else {
+                    this._stickInSurface(projectile, hit);
+                }
+            } else if (projectile.distanceTraveled >= MAX_DISTANCE) {
                 this.scene.remove(projectile.mesh);
                 this.projectiles.splice(i, 1);
             }
+        }
 
-
+        for (let i = this.stuck.length - 1; i >= 0; i--) {
+            this.stuck[i].life -= delta;
+            if (this.stuck[i].life <= 0) {
+                this.scene.remove(this.stuck[i].mesh);
+                this.stuck.splice(i, 1);
+            }
         }
     }
 }

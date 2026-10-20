@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Door } from './porta.js';
 import { createGroundPlaneXZ } from '../libs/util/util.js';
 import { lambert } from './materiais.js';
+import { cutSlits } from './csgUtils.js';
 
 // Castelo inspirado no Castelo de Bodiam: paredes e torres externas fiéis ao
 // modelo real, com pátio interno próprio (2 construções + escadas de acesso
@@ -151,6 +152,10 @@ export class Ambiente {
         this._addWallWalkway(muroFinal2, 15, 25);
         this._addWallWalkway(muroFrontal1, 15, 15);
         this._addWallWalkway(muroFrontal2, 15, 15);
+
+        // Seteiras (CSG): base reta e topo arredondado
+        [muroDireta1, muroDireta2, muroEsquerda1, muroFinal1, muroFinal2, muroFrontal1, muroFrontal2]
+        .forEach(muro => cutSlits(muro, { width: 0.8, height: 3, baseY: 1.5, spacing: 6 }));
 
         this._buildInternalBuildings();
         this._buildStairs();

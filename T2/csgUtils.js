@@ -165,3 +165,42 @@ export function carveTowerAccess(tower, walkways, options = {}) {
     // A geometria original é compartilhada entre as 4 torres: não dar dispose nela
     tower.geometry = CSG.toMesh(result, new THREE.Matrix4()).geometry;
 }
+
+// PÓRTICO / GATEHOUSE do portão principal (CSG), inspirado no Castelo de Bodiam:
+// duas torres quadradas que avançam, trecho central recuado e passagem em arco
+// achatado ("four-centred"), com seteiras acima do arco e nas torres.
+// A geometria já sai em coordenadas MUNDIAIS (posição 0,0,0), no lugar do portão antigo
+// (mesmas medidas: torres laterais x=+-5, bordas x=+-8.5, bloco central z=-25.25).
+export function buildGatehouse(material) {
+    const T = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
+    const box = (w, h, d, x, y, z) =>
+        place(new THREE.Mesh(new THREE.BoxGeometry(w, h, d)), T(x, y, z));
+
+    const H = 19.5;            // altura do topo (igual ao portão antigo)
+    const cy = H / 2;
+
+    // 1) Volume: torres laterais + bordas + bloco central (recuado 2 em relação às torres)
+    let solid = CSG.fromMesh(box(6, H, 6, -5, cy, -28.25))
+        .union(CSG.fromMesh(box(6, H, 6, 5, cy, -28.25)))
+        .union(CSG.fromMesh(box(2, H, 5, -8.5, cy, -27.75)))
+        .union(CSG.fromMesh(box(2, H, 5, 8.5, cy, -27.75)))
+        .union(CSG.fromMesh(box(5, H, 8, 0, cy, -25.25)));
+
+    // 2) Passagem: retângulo + arco achatado (cilindro com eixo em Z, escalado em Y)
+    const halfW = 1.8;         // largura 3.6 (a porta/grade de 5 de largura a cobre)
+    const straight = 4.5;      // parte reta da passagem
+    const tunnel = box(halfW * 2, straight + 0.5, 12, 0, (straight - 0.5) / 2, -26);
+    const archGeo = new THREE.CylinderGeometry(halfW, halfW, 12, 24);
+    archGeo.rotateX(Math.PI / 2);
+    const arch = place(new THREE.Mesh(archGeo),
+        T(0, straight, -26).multiply(new THREE.Matrix4().makeScale(1, 0.8, 1)));
+    solid = solid.subtract(CSG.fromMesh(tunnel).union(CSG.fromMesh(arch)));
+
+    // 3) Seteiras viradas para o norte (-Z): uma acima do arco e uma em cada torre
+    const facingNorth = (x, z) => T(x, 0, z).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2));
+    solid = solid.subtract(buildSlitCutter(0.8, 2.5, 2, 9 + 1.25, 0, facingNorth(0, -28.75)));
+    solid = solid.subtract(buildSlitCutter(0.8, 2.5, 3, 10 + 1.25, 0, facingNorth(-5, -30.25)));
+    solid = solid.subtract(buildSlitCutter(0.8, 2.5, 3, 10 + 1.25, 0, facingNorth(5, -30.25)));
+
+    return new THREE.Mesh(CSG.toMesh(solid, new THREE.Matrix4()).geometry, material);
+}

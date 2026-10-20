@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { cutSlits, carveTowerAccess } from './csgUtils.js';
+import { cutSlits, carveTowerAccess, buildGatehouse } from './csgUtils.js';
 import { createGroundPlaneXZ } from '../libs/util/util.js';
 import { lambert } from './materiais.js';
 
@@ -66,25 +66,8 @@ export class Ambiente {
         this._addBoxMerlons(torreCentral2, 6, 20, 10);
         this._addBoxMerlons(torreFinal, 8, 20, 8);
 
-        // --- Portão principal (gatehouse) ---
-        const gateLateralGeo = new THREE.BoxGeometry(6, 20, 6);
-        const gateBordaGeo = new THREE.BoxGeometry(2, 20, 5);
-        const gatePortaGeo = new THREE.BoxGeometry(5, 14, 8);
-
-        const gateLateral = new THREE.Mesh(gateLateralGeo, torreMaterial);
-        const gateLateral1 = new THREE.Mesh(gateLateralGeo, torreMaterial);
-        const gateBorda1 = new THREE.Mesh(gateBordaGeo, torreMaterial);
-        const gateBorda2 = new THREE.Mesh(gateBordaGeo, torreMaterial);
-        const gatePorta = new THREE.Mesh(gatePortaGeo, torreMaterial);
-
-        plane.add(gatePorta);
-        gatePorta.rotateX(angle).translateY(12.5).translateZ(-25.25);
-
-        gatePorta.add(gateLateral, gateLateral1, gateBorda1, gateBorda2);
-        gateLateral.translateX(5).translateY(-3).translateZ(-3);
-        gateLateral1.translateX(-5).translateY(-3).translateZ(-3);
-        gateBorda1.translateX(2.5 + 6).translateY(-3).translateZ(-2.5);
-        gateBorda2.translateX(-(2.5 + 6)).translateY(-3).translateZ(-2.5);
+        // --- Portão principal (gatehouse) via CSG: torres que avançam + passagem em arco ---
+        this.scene.add(buildGatehouse(torreMaterial));
 
         // Ponte de acesso ao portão principal
         const gateBridge = new THREE.Mesh(

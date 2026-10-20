@@ -1,8 +1,7 @@
 import * as THREE from 'three';
-import { Door } from './porta.js';
+import { cutSlits, carveTowerAccess } from './csgUtils.js';
 import { createGroundPlaneXZ } from '../libs/util/util.js';
 import { lambert } from './materiais.js';
-import { cutSlits } from './csgUtils.js';
 
 // Castelo inspirado no Castelo de Bodiam: paredes e torres externas fiéis ao
 // modelo real, com pátio interno próprio (2 construções + escadas de acesso
@@ -10,6 +9,7 @@ import { cutSlits } from './csgUtils.js';
 export class Ambiente {
     constructor(scene) {
         this.scene = scene;
+        this.walkways = []; // passeios dos muros (usados para abrir as portas das torres)
     }
 
     buildCastle() {
@@ -153,9 +153,15 @@ export class Ambiente {
         this._addWallWalkway(muroFrontal1, 15, 15);
         this._addWallWalkway(muroFrontal2, 15, 15);
 
-        // Seteiras (CSG): base reta e topo arredondado
+        // Seteiras (CSG): fendas com base reta e topo arredondado nos muros.
+        // baseY é local (centro do muro = 0, topo = +7.5): fica na metade de cima.
         [muroDireta1, muroDireta2, muroEsquerda1, muroFinal1, muroFinal2, muroFrontal1, muroFrontal2]
-        .forEach(muro => cutSlits(muro, { width: 0.8, height: 3, baseY: 1.5, spacing: 6 }));
+            .forEach(muro => cutSlits(muro, { width: 0.8, height: 3, baseY: 1.5, spacing: 6 }));
+
+        // Torres cilíndricas acessíveis (CSG): poço no topo + portas em arco para os passeios + seteiras
+        this.scene.updateMatrixWorld(true);
+        [torre1, torre2, torre3, torre4].forEach(t =>
+            carveTowerAccess(t, this.walkways, { slitBaseY: 17.2, slitHeight: 1.6 }));
 
         this._buildInternalBuildings();
         this._buildStairs();
@@ -246,6 +252,7 @@ export class Ambiente {
         walkway.position.set(offsetX, topY, 0);
 
         mesh.add(walkway);
+        this.walkways.push(walkway);
     }
 
     // Pontes que conectam as áreas elevadas do pátio interno

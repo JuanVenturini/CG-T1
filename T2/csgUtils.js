@@ -7,19 +7,26 @@ function updateObject(mesh) {
     mesh.updateMatrix();
 }
 
+// Posiciona o mesh a partir de uma Matrix4 e fixa a matriz local
+function place(mesh, matrix) {
+    matrix.decompose(mesh.position, mesh.quaternion, mesh.scale);
+    updateObject(mesh);
+    return mesh;
+}
+
 // Recorte em forma de SETEIRA: fenda vertical com base reta e topo arredondado
-// (retângulo + meio cilindro em cima), atravessando a espessura da parede (eixo X local).
-function buildSlitCutter(width, height, depth, centerY, centerZ) {
-    const box = new THREE.Mesh(new THREE.BoxGeometry(depth, height, width));
-    box.position.set(0, centerY, centerZ);
-    updateObject(box);
+// (retângulo + meio cilindro em cima). A fenda atravessa o eixo X local do cortador;
+// "base" posiciona/orienta o cortador (padrão: origem, sem rotação).
+function buildSlitCutter(width, height, depth, centerY, centerZ, base = new THREE.Matrix4()) {
+    const at = (x, y, z) => base.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z));
+
+    const box = place(new THREE.Mesh(new THREE.BoxGeometry(depth, height, width)),
+        at(0, centerY, centerZ));
 
     // Cilindro com o eixo ao longo de X; o topo dele forma o arco da seteira
     const cylGeo = new THREE.CylinderGeometry(width / 2, width / 2, depth, 16);
     cylGeo.rotateZ(Math.PI / 2);
-    const cyl = new THREE.Mesh(cylGeo);
-    cyl.position.set(0, centerY + height / 2, centerZ);
-    updateObject(cyl);
+    const cyl = place(new THREE.Mesh(cylGeo), at(0, centerY + height / 2, centerZ));
 
     return CSG.fromMesh(box).union(CSG.fromMesh(cyl));
 }
@@ -54,4 +61,107 @@ export function cutSlits(wall, options = {}) {
     wall.geometry.dispose();
     wall.geometry = cutMesh.geometry;
     wall.geometry.computeVertexNormals();
+}
+
+// Torre cilíndrica ACESSÍVEL (CSG): esvazia a parte de cima da torre (poço circular a
+// partir de floorY, deixando uma parede de borda), abre uma porta em arco para cada
+// passeio de muro que encosta na torre e fura seteiras radiais na parede de borda.
+//   tower     Mesh com CylinderGeometry (eixo Y), já posicionado na cena
+//   walkways  lista de meshes de passeio (caixas finas) do castelo
+// A geometria da torre é substituída; as ameias (filhas) continuam intactas.
+export function carveTowerAccess(tower, walkways, options = {}) {
+    const {
+        pocketRadius = 4,     // raio do vão interno (a borda fica com raio - pocketRadius)
+        floorY = 15,          // altura MUNDIAL do piso interno (mesma do passeio)
+        doorHeight = 2.7,     // parte reta da porta; o arco soma metade da largura
+        slitCount = 8,
+        slitWidth = 0.8,
+        slitHeight = 1.8,
+        slitBaseY = 16.2      // altura MUNDIAL da base das seteiras
+    } = options;
+
+    tower.updateWorldMatrix(true, false);
+    const world = tower.matrixWorld.clone();
+    const inv = world.clone().invert();
+    const c = new THREE.Vector3().setFromMatrixPosition(world);
+    const R = tower.geometry.parameters.radiusTop;
+    const topY = c.y + tower.geometry.parameters.height / 2;
+
+    // Cria um cortador cuja posição é dada em coordenadas MUNDIAIS (convertida p/ local da torre)
+    const worldPlace = (geometry, worldMatrix) =>
+        place(new THREE.Mesh(geometry), inv.clone().multiply(worldMatrix));
+    const T = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
+
+    const temp = new THREE.Mesh(tower.geometry);
+    updateObject(temp);
+    let result = CSG.fromMesh(temp);
+
+    // 1) Poço interno: esvazia do piso até acima do topo
+    const pocketH = topY - floorY + 2;
+    const pocket = worldPlace(
+        new THREE.CylinderGeometry(pocketRadius, pocketRadius, pocketH, 32),
+        T(c.x, floorY + pocketH / 2, c.z)
+    );
+    result = result.subtract(CSG.fromMesh(pocket));
+
+    // 2) Portas: uma para cada passeio que toca a torre
+    const doors = [];
+    for (const walkway of walkways) {
+        const box = new THREE.Box3().setFromObject(walkway);
+        const dx = Math.max(box.min.x - c.x, 0, c.x - box.max.x);
+        const dz = Math.max(box.min.z - c.z, 0, c.z - box.max.z);
+        if (Math.hypot(dx, dz) >= R) continue;
+
+        const sizeX = box.max.x - box.min.x;
+        const sizeZ = box.max.z - box.min.z;
+        const alongX = sizeX > sizeZ;
+        const width = alongX ? sizeZ : sizeX;
+        const lateral = alongX ? (box.min.z + box.max.z) / 2 : (box.min.x + box.max.x) / 2;
+        const alongMid = alongX ? (box.min.x + box.max.x) / 2 : (box.min.z + box.max.z) / 2;
+        const sign = alongMid >= (alongX ? c.x : c.z) ? 1 : -1;
+        doors.push({ alongX, sign, lateral, width });
+    }
+
+    for (const d of doors) {
+        const L = R + 1;                          // do centro da torre até fora dela
+        const half = d.width / 2;
+        const alongPos = (d.alongX ? c.x : c.z) + d.sign * L / 2;
+        const hx = d.alongX ? alongPos : d.lateral;
+        const hz = d.alongX ? d.lateral : alongPos;
+
+        const doorBox = worldPlace(
+            new THREE.BoxGeometry(d.alongX ? L : d.width, doorHeight, d.alongX ? d.width : L),
+            T(hx, floorY + doorHeight / 2, hz)
+        );
+        const archGeo = new THREE.CylinderGeometry(half, half, L, 16);
+        if (d.alongX) archGeo.rotateZ(Math.PI / 2); else archGeo.rotateX(Math.PI / 2);
+        const arch = worldPlace(archGeo, T(hx, floorY + doorHeight, hz));
+
+        result = result.subtract(CSG.fromMesh(doorBox).union(CSG.fromMesh(arch)));
+    }
+
+    // 3) Seteiras radiais na parede de borda (pula as que cairiam em cima de uma porta)
+    const slitRadius = 4.75;                      // centro do cortador (vai de 3.5 a 6)
+    for (let i = 0; i < slitCount; i++) {
+        const theta = (i / slitCount) * Math.PI * 2 + Math.PI / slitCount;
+        const cosT = Math.cos(theta);
+        const sinT = Math.sin(theta);
+
+        const nearDoor = doors.some(d => {
+            const along = d.alongX ? cosT : sinT;
+            const lat = d.alongX ? c.z + R * sinT : c.x + R * cosT;
+            return Math.sign(along) === d.sign && Math.abs(lat - d.lateral) < d.width / 2 + 0.8;
+        });
+        if (nearDoor) continue;
+
+        const base = inv.clone()
+            .multiply(T(c.x, 0, c.z))
+            .multiply(new THREE.Matrix4().makeRotationY(-theta))
+            .multiply(T(slitRadius, 0, 0));
+        const cutter = buildSlitCutter(slitWidth, slitHeight, 2.5, slitBaseY + slitHeight / 2, 0, base);
+        result = result.subtract(cutter);
+    }
+
+    // A geometria original é compartilhada entre as 4 torres: não dar dispose nela
+    tower.geometry = CSG.toMesh(result, new THREE.Matrix4()).geometry;
 }

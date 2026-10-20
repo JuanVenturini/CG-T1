@@ -10,7 +10,7 @@ export class CameraController {
         this.scene = scene;
 
         const aspect = window.innerWidth / window.innerHeight;
-        this.camera = new THREE.PerspectiveCamera(60, aspect, 0.1, 150);
+        this.camera = new THREE.PerspectiveCamera(60, aspect, 0.1, 300);
         this.camera.position.set(0, 2, 10);
 
         this.mode = 'FPP';

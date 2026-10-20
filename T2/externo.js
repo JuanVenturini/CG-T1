@@ -1,0 +1,98 @@
+import * as THREE from 'three';
+import { CSG } from '../libs/other/CSGMesh.js';
+import { lambert } from './materiais.js';
+
+// Parte externa (inspirada no acesso de Bodiam do enunciado):
+//   - plano base = ÁGUA (y = WATER_Y), mais baixo que tudo;
+//   - castelo e acesso ficam mais altos que a água;
+//   - acesso = pista de areia no meio de duas faixas de grama, saindo do portão (norte, -Z)
+//     e terminando em uma ilha octogonal;
+//   - areia e grama têm alturas diferentes (0.08 e 0.15) para evitar z-fighting.
+export const WATER_Y = -2;
+
+// Fixa a matriz local do mesh (o CSGMesh lê mesh.matrix)
+function updateObject(mesh) {
+    mesh.matrixAutoUpdate = false;
+    mesh.updateMatrix();
+}
+
+function placed(geometry, x, y, z) {
+    const m = new THREE.Mesh(geometry);
+    m.position.set(x, y, z);
+    updateObject(m);
+    return m;
+}
+
+export function buildExterior(scene) {
+    const stoneMat = lambert('#8c8372');   // borda de pedra (laterais do acesso)
+    const sandMat = lambert('#d8c08a');    // areia
+    const grassMat = lambert('#4f8a2e');   // verde
+    const waterMat = lambert('#2f5f8a');   // água (plano base)
+
+    const SAND_TOP = 0.08;
+    const GRASS_TOP = 0.15;
+    const PATH_W = 4.4;      // largura da pista de areia
+    const CAUSEWAY_W = 9;    // largura total do acesso (areia + 2 faixas de grama)
+    const FRONT_Z = -40;     // borda norte da plataforma do castelo
+    const END_Z = -64.2;     // fim do acesso = começo da ilha
+    const len = FRONT_Z - END_Z; // 24.2
+    const midZ = (FRONT_Z + END_Z) / 2;
+
+    // --- Água: plano base, bem mais baixo que o castelo ---
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), waterMat);
+    water.rotation.x = -Math.PI / 2;
+    water.position.set(0, WATER_Y, -40);
+    scene.add(water);
+
+    // --- Pedestal de pedra sob o plano do castelo (do nível da água até o chão) ---
+    // O topo fica 0.02 abaixo do chão (y=0) para não brigar com o plano do castelo.
+    const baseH = -WATER_Y;
+    const castleBase = new THREE.Mesh(new THREE.BoxGeometry(80, baseH, 80), stoneMat);
+    castleBase.position.set(0, WATER_Y + baseH / 2 - 0.02, 0);
+    scene.add(castleBase);
+
+    // --- Acesso: base de pedra + grama (com a pista recortada por CSG) + areia ---
+    const causewayBase = new THREE.Mesh(new THREE.BoxGeometry(CAUSEWAY_W, baseH, len), stoneMat);
+    causewayBase.position.set(0, WATER_Y + baseH / 2, midZ);
+    scene.add(causewayBase);
+
+    // Grama: laje inteira menos a pista de areia -> sobram as duas faixas laterais
+    const grassSlab = placed(new THREE.BoxGeometry(CAUSEWAY_W, GRASS_TOP, len), 0, GRASS_TOP / 2, midZ);
+    const pathCut = placed(new THREE.BoxGeometry(PATH_W, GRASS_TOP * 4, len + 2), 0, 0, midZ);
+    const grassCauseway = new THREE.Mesh(
+        CSG.toMesh(CSG.fromMesh(grassSlab).subtract(CSG.fromMesh(pathCut)), new THREE.Matrix4()).geometry,
+        grassMat
+    );
+    scene.add(grassCauseway);
+
+    const sandCauseway = new THREE.Mesh(new THREE.BoxGeometry(PATH_W, SAND_TOP, len), sandMat);
+    sandCauseway.position.set(0, SAND_TOP / 2, midZ);
+    scene.add(sandCauseway);
+
+    // --- Ilha octogonal no fim do acesso ---
+    const islandR = 10.8;
+    const islandZ = END_Z - 10;   // lado reto do octógono encosta no fim do acesso
+    const octAngle = Math.PI / 8; // gira para um lado reto ficar de frente para o acesso
+
+    const islandBaseGeo = new THREE.CylinderGeometry(islandR, islandR, baseH, 8);
+    islandBaseGeo.rotateY(octAngle);
+    const islandBase = new THREE.Mesh(islandBaseGeo, stoneMat);
+    islandBase.position.set(0, WATER_Y + baseH / 2, islandZ);
+    scene.add(islandBase);
+
+    const grassGeo = new THREE.CylinderGeometry(islandR - 0.2, islandR - 0.2, GRASS_TOP, 8);
+    grassGeo.rotateY(octAngle);
+    const grassIsland = placed(grassGeo, 0, GRASS_TOP / 2, islandZ);
+    const islandPathCut = placed(new THREE.BoxGeometry(PATH_W, GRASS_TOP * 4, islandR * 2 + 2), 0, 0, islandZ);
+    const grassIslandMesh = new THREE.Mesh(
+        CSG.toMesh(CSG.fromMesh(grassIsland).subtract(CSG.fromMesh(islandPathCut)), new THREE.Matrix4()).geometry,
+        grassMat
+    );
+    scene.add(grassIslandMesh);
+
+    // Pista de areia atravessando a ilha (até perto da borda do outro lado)
+    const sandIslandLen = islandR * 2 - 1.9; // termina um pouco antes da borda oposta
+    const sandIsland = new THREE.Mesh(new THREE.BoxGeometry(PATH_W, SAND_TOP, sandIslandLen), sandMat);
+    sandIsland.position.set(0, SAND_TOP / 2, END_Z - sandIslandLen / 2);
+    scene.add(sandIsland);
+}

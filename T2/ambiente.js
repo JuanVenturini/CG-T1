@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { cutSlits, carveTowerAccess, buildGatehouse } from './csgUtils.js';
+import { buildExterior } from './externo.js';
 import { createGroundPlaneXZ } from '../libs/util/util.js';
 import { lambert } from './materiais.js';
 
@@ -15,6 +16,9 @@ export class Ambiente {
     buildCastle() {
         // Plano de base do castelo
         let plane = createGroundPlaneXZ(100, 100);
+        // O chão do castelo vira uma plataforma 80x80, elevada em relação à água (plano base)
+        plane.geometry.dispose();
+        plane.geometry = new THREE.PlaneGeometry(80, 80);
         this.scene.add(plane);
 
         // --- Torres cilíndricas (cantos do castelo) ---
@@ -149,6 +153,9 @@ export class Ambiente {
         this._buildInternalBuildings();
         this._buildStairs();
         this._buildBridges();
+
+        // Parte externa: água, acesso (areia + grama) e ilha octogonal
+        buildExterior(this.scene);
     }
 
     // Anel de ameias no topo de uma torre cilíndrica

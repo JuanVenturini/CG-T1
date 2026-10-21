@@ -102,6 +102,14 @@ function render() {
 
     cameraControl.update(clampedDelta);     // Camera orbital (quando ativa) e olhar do mouse (PointerLockControls cuida sozinho)
     collisionSystem.update(clampedDelta);   // Movimentaçao em FPP com colisao/deslize + altura suave (escada/queda)
+
+    // Caiu na água (fora da plataforma/acesso): volta para o início
+    if (cameraControl.mode === 'FPP' && cameraControl.camera.position.y < 1) {
+        cameraControl.camera.position.set(0, 2, 10);
+        collisionSystem.currentGroundY = 0;
+        collisionSystem.verticalVelocity = 0;
+    }
+    
     shootingSystem.update(clampedDelta);    // Atualiza a posiçao dos projeteis e remove os que colidiram/expiraram
     lighting.update(clampedDelta);          // Transição suave dia <-> noite
     enemySystem.update(clampedDelta);

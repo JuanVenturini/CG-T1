@@ -13,7 +13,7 @@ import { GLTFLoader } from '../build/jsm/loaders/GLTFLoader.js';
 // recarga -> besta_carregada de novo. O mesmo dardo (com a mesma textura) é usado como
 // projétil, então o que sai da besta é igual ao que estava sobre ela.
 
-const WEAPON_LENGTH = 0.85;                                  // comprimento da besta na tela (unidades de mundo)
+const WEAPON_LENGTH = 1.85;                                  // comprimento da besta na tela (unidades de mundo)
 const WEAPON_POSITION = new THREE.Vector3(0.27, -0.27, -0.62); // posição no espaço da câmera
 const WEAPON_YAW = 0.05;                                     // leve giro para a ponta apontar para a mira
 

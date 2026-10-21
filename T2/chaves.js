@@ -81,4 +81,13 @@ export class KeySystem {
     _updateHud() {
         this.hud.textContent = `🔑 Chaves: ${this.collected}`;
     }
+
+    useKey() {
+        if (this.collected <= 0)  
+            return false;
+        this.collected--;
+        this._updateHud();
+        return true;
+    }
+
 }

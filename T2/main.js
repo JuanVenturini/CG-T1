@@ -12,6 +12,7 @@ import { Door } from './porta.js';
 import { LightingSystem } from './iluminacao.js';
 import { KeySystem } from './chaves.js';
 import { EnemySystem } from './inimigos.js';
+import { PortalSystem } from './portal.js';
 
 let scene, renderer;
 
@@ -38,6 +39,10 @@ const collisionSystem = new CollisionSystem(scene, cameraControl);
 const keySystem = new KeySystem(scene, cameraControl);
 const enemySystem = new EnemySystem(scene, lighting, keySystem);
 enemySystem.load();
+
+// Portal:
+const portal = new PortalSystem(scene, cameraControl, keySystem, lighting);
+portal.onPortalEnter = () => console.log('Entrou no portal!'); // troque pelo que o jogo fizer ao final
 
 
 // As 3 portas do castelo, com animação ao aproximar (ver porta.js)
@@ -114,6 +119,7 @@ function render() {
     lighting.update(clampedDelta);          // Transição suave dia <-> noite
     enemySystem.update(clampedDelta);
     keySystem.update(clampedDelta);
+    portal.update(clampedDelta);
 
     // Atualiza o estado de abertura de cada porta com base na posição da câmera
     doors.forEach(door => door.update(clampedDelta, cameraControl.camera.position));

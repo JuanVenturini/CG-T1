@@ -7,6 +7,7 @@ import * as THREE from 'three';
 
 const PICKUP_RADIUS = 2.5;   // distância (3D, até a câmera) para coletar
 const KEY_COLOR = 0xffd23f;
+const TOTAL_KEYS = 4;
 
 export class KeySystem {
     constructor(scene, cameraController) {
@@ -16,6 +17,11 @@ export class KeySystem {
         this.keys = [];        // { mesh, baseY, phase }
         this.collected = 0;
         this.time = 0;
+
+        // Modo de teste (tecla K): dá todas as chaves de uma vez e depois devolve as de antes
+        this.cheatActive = false;
+        this.savedCollected = 0;     // chaves que o jogador tinha ao ligar o modo
+        this.spentDuringCheat = 0;   // chaves gastas nos pedestais enquanto o modo estava ligado
 
         this.geometry = new THREE.SphereGeometry(0.3, 20, 20);
         this._createHud();
@@ -54,6 +60,7 @@ export class KeySystem {
                 this.keys.splice(i, 1);
 
                 this.collected++;
+                if (this.cheatActive) this.savedCollected++; // coletada de verdade durante o teste: não se perde ao desligar
                 this._updateHud();
             }
         }
@@ -82,12 +89,30 @@ export class KeySystem {
         this.hud.textContent = `🔑 Chaves: ${this.collected}`;
     }
 
+// Gasta uma chave (usada ao posicionar a esfera num pedestal). Retorna true se havia chave.
     useKey() {
-        if (this.collected <= 0)  
-            return false;
+        if (this.collected <= 0) return false;
         this.collected--;
+        if (this.cheatActive) this.spentDuringCheat++;
         this._updateHud();
         return true;
+    }
+
+    // Tecla K: liga/desliga o modo de teste.
+    // Ligado: o jogador passa a ter todas as chaves que ainda faltam para completar os pedestais.
+    // Desligado: volta às chaves que tinha antes (descontando as que gastou nos pedestais durante o teste).
+    // alreadyPlaced = quantas esferas já estão nos pedestais (ver PortalSystem.placedCount).
+    toggleAllKeys(alreadyPlaced = 0) {
+        if (!this.cheatActive) {
+            this.cheatActive = true;
+            this.savedCollected = this.collected;
+            this.spentDuringCheat = 0;
+            this.collected = Math.max(0, TOTAL_KEYS - alreadyPlaced);
+        } else {
+            this.cheatActive = false;
+            this.collected = Math.max(0, this.savedCollected - this.spentDuringCheat);
+        }
+        this._updateHud();
     }
 
 }

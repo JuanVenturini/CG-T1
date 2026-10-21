@@ -67,6 +67,10 @@ lighting.enableShadows(scene);
 // Ajusta o aspect da câmera E o tamanho do renderer sempre que a janela for redimensionada
 window.addEventListener('resize', () => onWindowResize(cameraControl.camera, renderer), false);
 
+window.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyK' && !e.repeat) keySystem.toggleAllKeys(portal.placedCount);
+});
+
 // Cria a mira (crosshair) fixa no centro da tela
 createCrosshair();
 

@@ -179,6 +179,12 @@ export class PortalSystem {
         if (this.opening) this._updateOpening(delta);
     }
 
+
+    // Quantas esferas já estão (ou estão voando) nos pedestais
+     get placedCount() {
+        return this.pedestals.filter(p => p.filled).length;
+    }
+
     _checkPlacement() {
         const player = this.cameraController.camera.position;
 

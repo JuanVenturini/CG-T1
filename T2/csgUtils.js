@@ -204,3 +204,42 @@ export function buildGatehouse(material) {
 
     return new THREE.Mesh(CSG.toMesh(solid, new THREE.Matrix4()).geometry, material);
 }
+
+export function buildArchWall(material, options = {}) {
+    const {
+        x = -3.2,         // sobre a faixa de grama (esquerda do caminho; use +3.2 para a direita)
+        z = -56,          // posição ao longo do acesso (vai de Z=-40 a Z=-64.2)
+        length = 5,       // largura da face (ao longo do caminho)
+        height = 6.5,
+        thickness = 1.4
+    } = options;
+
+    const T = (px, py, pz) => new THREE.Matrix4().makeTranslation(px, py, pz);
+    const box = (w, h, d, px, py, pz, rotX = 0) =>
+        place(new THREE.Mesh(new THREE.BoxGeometry(w, h, d)),
+            T(px, py, pz).multiply(new THREE.Matrix4().makeRotationX(rotX)));
+
+    const r = length / 2;
+    const squash = 0.8;                 // achata o arco para ficar mais "gordinho"
+    const domeH = r * squash;
+    const shoulderY = height - domeH;   // onde o corpo reto termina e começa a curva
+    const bottomY = -0.2;               // desce um pouco para ficar enterrado na grama
+
+    // 1) Corpo reto + topo arredondado (cilindro com eixo em X, achatado em Y)
+    const body = box(thickness, shoulderY - bottomY, length, 0, (shoulderY + bottomY) / 2, 0);
+    const domeGeo = new THREE.CylinderGeometry(r, r, thickness, 32);
+    domeGeo.rotateZ(Math.PI / 2);
+    const dome = place(new THREE.Mesh(domeGeo),
+        T(0, shoulderY, 0).multiply(new THREE.Matrix4().makeScale(1, squash, 1)));
+
+    let solid = CSG.fromMesh(body).union(CSG.fromMesh(dome));
+
+    // 2) Topo irregular: dois pedaços faltando, um de cada lado, de tamanhos diferentes
+    const cutDepth = thickness + 2;
+    solid = solid.subtract(CSG.fromMesh(box(cutDepth, 1.0, 1.1, 0, height - 0.45, -1.6, 0.6)));
+    solid = solid.subtract(CSG.fromMesh(box(cutDepth, 0.6, 0.8, 0, height - 0.2, 1.3, -0.4)));
+
+    const mesh = new THREE.Mesh(CSG.toMesh(solid, new THREE.Matrix4()).geometry, material);
+    mesh.position.set(x, 0, z);
+    return mesh;
+}

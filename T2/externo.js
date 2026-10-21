@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CSG } from '../libs/other/CSGMesh.js';
 import { lambert } from './materiais.js';
+import { buildArchWall } from './csgUtils.js';
 
 // Parte externa (inspirada no acesso de Bodiam do enunciado):
 //   - plano base = ÁGUA (y = WATER_Y), mais baixo que tudo;
@@ -95,4 +96,7 @@ export function buildExterior(scene) {
     const sandIsland = new THREE.Mesh(new THREE.BoxGeometry(PATH_W, SAND_TOP, sandIslandLen), sandMat);
     sandIsland.position.set(0, SAND_TOP / 2, END_Z - sandIslandLen / 2);
     scene.add(sandIsland);
+
+    // 
+    scene.add(buildArchWall(stoneMat));
 }

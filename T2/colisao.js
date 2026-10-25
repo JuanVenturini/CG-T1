@@ -230,7 +230,7 @@ export class CollisionSystem {
                 const obj = hit.object;
                 if (obj.userData.noCollision) continue;
                 if (obj.userData.isProjectile || this._isPartOfPlayer(obj)) continue;
-                if (stairContext && obj.userData.isStairStep) continue; // a rampa virtual cuida da subida
+                if (stairContext && !inAir && obj.userData.isStairStep) continue; // só ignora os degraus quando está no chão (no ar eles bloqueiam)
                 if (this._objectTopY(obj) <= stepLimitY) continue;      // baixo o bastante para pisar por cima
 
                 if (!nearest || hit.distance < nearest.distance) nearest = hit;

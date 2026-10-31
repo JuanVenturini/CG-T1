@@ -98,5 +98,5 @@ export function buildExterior(scene) {
     scene.add(sandIsland);
 
     // 
-    scene.add(buildArchWall(stoneMat));
+    scene.add(buildArchWall(lambert('gray')));   // arenito, como na foto
 }

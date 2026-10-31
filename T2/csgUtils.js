@@ -72,7 +72,7 @@ export function cutSlits(wall, options = {}) {
 export function carveTowerAccess(tower, walkways, options = {}) {
     const {
         pocketRadius = 4,     // raio do vão interno (a borda fica com raio - pocketRadius)
-        floorY = 15,          // altura MUNDIAL do piso interno (mesma do passeio)
+        floorY = 15.001,          // altura MUNDIAL do piso interno (mesma do passeio)
         doorHeight = 2.7,     // parte reta da porta; o arco soma metade da largura
         slitCount = 8,
         slitWidth = 0.8,

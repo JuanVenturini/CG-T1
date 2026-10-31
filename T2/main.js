@@ -114,7 +114,7 @@ function render() {
 
     // Caiu na água (fora da plataforma/acesso): volta para o início
     if (cameraControl.mode === 'FPP' && cameraControl.camera.position.y < 1) {
-        cameraControl.camera.position.set(0, 2, 10);
+        cameraControl.camera.position.set(0, 2, -75);
         collisionSystem.currentGroundY = 0;
         collisionSystem.verticalVelocity = 0;
     }

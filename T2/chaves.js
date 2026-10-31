@@ -9,6 +9,15 @@ const PICKUP_RADIUS = 2.5;   // distância (3D, até a câmera) para coletar
 const KEY_COLOR = 0xffd23f;
 const TOTAL_KEYS = 4;
 
+// Alteraçao cor chave:
+
+const K = parseInt(THREE.REVISION, 10) >= 155 ? Math.PI : 1;
+
+const KEY_LIGHT_INTENSITY = 2 * K;   // mesma ordem de grandeza da luz dos inimigos
+const KEY_LIGHT_DISTANCE = 8;
+const KEY_LIGHT_DECAY = 1.5;
+
+
 export class KeySystem {
     constructor(scene, cameraController) {
         this.scene = scene;
@@ -24,6 +33,14 @@ export class KeySystem {
         this.spentDuringCheat = 0;   // chaves gastas nos pedestais enquanto o modo estava ligado
 
         this.geometry = new THREE.SphereGeometry(0.3, 20, 20);
+        this.lightPool = [];
+        for (let i = 0; i < TOTAL_KEYS; i++) {
+        const light = new THREE.PointLight(KEY_COLOR, 0, KEY_LIGHT_DISTANCE, KEY_LIGHT_DECAY);
+        light.userData.inUse = false;
+        scene.add(light);
+        this.lightPool.push(light);
+        }
+
         this._createHud();
     }
 
@@ -40,7 +57,12 @@ export class KeySystem {
         mesh.userData.noCollision = true; // não bloqueia jogador nem disparos
         this.scene.add(mesh);
 
-        this.keys.push({ mesh, baseY: position.y, phase: Math.random() * Math.PI * 2 });
+        const light = this.lightPool.find((l) => !l.userData.inUse) || null;
+       if (light) {
+       light.userData.inUse = true;
+       light.position.copy(position);
+        }
+       this.keys.push({ mesh, light, baseY: position.y, phase: Math.random() * Math.PI * 2 });  
     }
 
     update(delta) {
@@ -54,9 +76,20 @@ export class KeySystem {
             key.mesh.position.y = key.baseY + Math.sin(this.time * 3 + key.phase) * 0.12;
             key.mesh.material.emissiveIntensity = 1.2 + Math.sin(this.time * 4 + key.phase) * 0.4;
 
+             // a luz acompanha a chave, com intensidade pulsante
+            if(key.light) {
+                key.light.position.copy(key.mesh.position);
+                key.light.intensity = KEY_LIGHT_INTENSITY * (0.8 + Math.sin(this.time * 4 + key.phase) * 0.25);
+
+
+
             if (key.mesh.position.distanceTo(player) <= PICKUP_RADIUS) {
                 this.scene.remove(key.mesh);
                 key.mesh.material.dispose();
+                if(key.light) {
+                    key.light.intensity = 0;
+                    key.light.userData.inUse = false; // devolve a luz para o pool
+                }
                 this.keys.splice(i, 1);
 
                 this.collected++;
@@ -65,8 +98,9 @@ export class KeySystem {
             }
         }
     }
+}
 
-    _createHud() {
+    _createHud(){
         this.hud = document.createElement('div');
         Object.assign(this.hud.style, {
             position: 'fixed',
@@ -85,7 +119,8 @@ export class KeySystem {
         this._updateHud();
     }
 
-    _updateHud() {
+
+    _updateHud(){ 
         this.hud.textContent = `🔑 Chaves: ${this.collected}`;
     }
 
@@ -114,5 +149,4 @@ export class KeySystem {
         }
         this._updateHud();
     }
-
-}
+ }

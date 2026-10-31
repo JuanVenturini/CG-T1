@@ -26,7 +26,23 @@ const lighting = new LightingSystem(scene, renderer);
 
 // Contador de FPS para medir o custo das sombras. Pode ser escondido na entrega.
 const stats = new Stats();
-document.body.appendChild(stats.dom);
+// Canto superior esquerdo: FPS em cima e dia/noite logo abaixo (um não cobre o outro)
+const hudEsquerda = document.createElement('div');
+Object.assign(hudEsquerda.style, {
+    position: 'fixed',
+    top: '12px',
+    left: '12px',
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: '8px',
+    zIndex: '999'
+});
+
+Object.assign(stats.dom.style, { position: 'static', borderRadius: '6px', overflow: 'hidden' });
+Object.assign(lighting.label.style, { position: 'static' });
+hudEsquerda.append(stats.dom, lighting.label);
+document.body.appendChild(hudEsquerda);
 
 const ambiente = new Ambiente(scene);
 ambiente.buildCastle();

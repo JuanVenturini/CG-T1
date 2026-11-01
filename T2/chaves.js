@@ -46,14 +46,18 @@ export class KeySystem {
 
     // Cria uma chave na posição dada (chamado pelo EnemySystem quando um inimigo morre)
     spawn(position) {
-        const material = new THREE.MeshLambertMaterial({
+        const material = new THREE.MeshPhongMaterial({
             color: KEY_COLOR,
             emissive: KEY_COLOR,
-            emissiveIntensity: 1
+            emissiveIntensity: 1,
+            specular: 0xffffff,
+            shininess: 80
         });
 
         const mesh = new THREE.Mesh(this.geometry, material);
         mesh.position.copy(position);
+        mesh.castShadow = true; // a chave projeta sombra no chão
+        mesh.receiveShadow = false; // não precisa receber sombra de nada
         mesh.userData.noCollision = true; // não bloqueia jogador nem disparos
         this.scene.add(mesh);
 

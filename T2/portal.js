@@ -210,12 +210,13 @@
         _placeOrb(p, from) {
             p.filled = true;
 
-            const material = new THREE.MeshLambertMaterial({
-                color: p.color, emissive: p.color, emissiveIntensity: 1
+            const material = new THREE.MeshPhongMaterial({
+                color: p.color, emissive: p.color, emissiveIntensity: 1, specular: 0xffffff, shininess: 80
             });
             const orb = new THREE.Mesh(this.orbGeometry, material);
             orb.position.copy(from);
             orb.position.y -= 0.4;
+            orb.castShadow = true; // a esfera projeta sombra no chão
             orb.userData.noCollision = true;
             this.scene.add(orb);
 

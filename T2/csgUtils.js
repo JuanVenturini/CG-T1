@@ -205,13 +205,17 @@ export function buildGatehouse(material) {
     return new THREE.Mesh(CSG.toMesh(solid, new THREE.Matrix4()).geometry, material);
 }
 
+// RUÍNA do acesso (CSG), inspirada na parede em ruínas de Bodiam: parede alta e fina,
+// base um pouco mais larga, porta em arco embaixo, janela em arco em cima e topo quebrado
+// (mais alto de um lado, descendo em degraus do outro).
+// Local: espessura em X, comprimento em Z. Já sai posicionada em (x, 0, z).
 export function buildArchWall(material, options = {}) {
     const {
         x = -3.2,         // sobre a faixa de grama (esquerda do caminho; use +3.2 para a direita)
         z = -56,          // posição ao longo do acesso (vai de Z=-40 a Z=-64.2)
-        length = 5,       // largura da face (ao longo do caminho)
-        height = 6.5,
-        thickness = 1.4
+        length = 4.8,     // largura da face (ao longo do caminho)
+        height = 7,
+        thickness = 0.9   // fina (antes era 1.4)
     } = options;
 
     const T = (px, py, pz) => new THREE.Matrix4().makeTranslation(px, py, pz);
@@ -219,25 +223,32 @@ export function buildArchWall(material, options = {}) {
         place(new THREE.Mesh(new THREE.BoxGeometry(w, h, d)),
             T(px, py, pz).multiply(new THREE.Matrix4().makeRotationX(rotX)));
 
-    const r = length / 2;
-    const squash = 0.8;                 // achata o arco para ficar mais "gordinho"
-    const domeH = r * squash;
-    const shoulderY = height - domeH;   // onde o corpo reto termina e começa a curva
-    const bottomY = -0.2;               // desce um pouco para ficar enterrado na grama
+    const bottomY = -0.2;               // desce um pouco para ficar enterrada na grama
+    const cutDepth = thickness + 2;     // cortadores atravessam a parede inteira
 
-    // 1) Corpo reto + topo arredondado (cilindro com eixo em X, achatado em Y)
-    const body = box(thickness, shoulderY - bottomY, length, 0, (shoulderY + bottomY) / 2, 0);
-    const domeGeo = new THREE.CylinderGeometry(r, r, thickness, 32);
-    domeGeo.rotateZ(Math.PI / 2);
-    const dome = place(new THREE.Mesh(domeGeo),
-        T(0, shoulderY, 0).multiply(new THREE.Matrix4().makeScale(1, squash, 1)));
+    // 1) Corpo reto + base mais larga (soleira desgastada)
+    const body = box(thickness, height - bottomY, length, 0, (height + bottomY) / 2, 0);
+    const plinth = box(thickness + 0.35, 0.7, length + 0.45, 0, 0.15, 0);
+    let solid = CSG.fromMesh(body).union(CSG.fromMesh(plinth));
 
-    let solid = CSG.fromMesh(body).union(CSG.fromMesh(dome));
+    // 2) Topo quebrado: lado +Z desce em diagonal, lado -Z perde a quina em chanfro
+    //    e há um dente faltando no meio (alturas diferentes, nada simétrico)
+    solid = solid.subtract(CSG.fromMesh(box(cutDepth, 2.2, 2.6, 0, height + 0.3, 2.2, 0.45)));
+    solid = solid.subtract(CSG.fromMesh(box(cutDepth, 1.2, 1.2, 0, height - 0.1, -2.5, Math.PI / 4)));
+    solid = solid.subtract(CSG.fromMesh(box(cutDepth, 0.6, 0.8, 0, height - 0.3, -0.4)));
 
-    // 2) Topo irregular: dois pedaços faltando, um de cada lado, de tamanhos diferentes
-    const cutDepth = thickness + 2;
-    solid = solid.subtract(CSG.fromMesh(box(cutDepth, 1.0, 1.1, 0, height - 0.45, -1.6, 0.6)));
-    solid = solid.subtract(CSG.fromMesh(box(cutDepth, 0.6, 0.8, 0, height - 0.2, 1.3, -0.4)));
+    // 3) Porta em arco embaixo (lado +Z): retângulo + meio cilindro em cima
+    const doorW = 1.4;
+    const doorStraight = 2.4;
+    const doorZ = 0.8;
+    const doorBox = box(cutDepth, doorStraight + 0.3, doorW, 0, (doorStraight - 0.3) / 2, doorZ);
+    const archGeo = new THREE.CylinderGeometry(doorW / 2, doorW / 2, cutDepth, 20);
+    archGeo.rotateZ(Math.PI / 2);       // eixo ao longo de X
+    const doorArch = place(new THREE.Mesh(archGeo), T(0, doorStraight, doorZ));
+    solid = solid.subtract(CSG.fromMesh(doorBox).union(CSG.fromMesh(doorArch)));
+
+    // 4) Janela em arco no alto (lado -Z), a mesma "seteira larga" usada nos muros
+    solid = solid.subtract(buildSlitCutter(0.9, 1.5, cutDepth, 4.6, -1.0));
 
     const mesh = new THREE.Mesh(CSG.toMesh(solid, new THREE.Matrix4()).geometry, material);
     mesh.position.set(x, 0, z);

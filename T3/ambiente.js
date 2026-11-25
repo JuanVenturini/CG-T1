@@ -3,6 +3,7 @@ import { cutSlits, carveTowerAccess, buildGatehouse } from './csgUtils.js';
 import { buildExterior } from './externo.js';
 import { createGroundPlaneXZ } from '../libs/util/util.js';
 import { lambert } from './materiais.js';
+import { materialArenito, aplicarUVMundo, escalarUVBox } from './texturas.js';
 
 // Castelo inspirado no Castelo de Bodiam: paredes e torres externas fiéis ao
 // modelo real, com pátio interno próprio (2 construções + escadas de acesso
@@ -11,6 +12,8 @@ export class Ambiente {
     constructor(scene) {
         this.scene = scene;
         this.walkways = []; // passeios dos muros (usados para abrir as portas das torres)
+        this.matPedra = materialArenito(); // um material para todo o castelo 
+
     }
 
     buildCastle() {
@@ -23,7 +26,7 @@ export class Ambiente {
 
         // --- Torres cilíndricas (cantos do castelo) ---
         const torreGeometry = new THREE.CylinderGeometry(5, 5, 20, 32);
-        const torreMaterial = lambert('gray');
+        const torreMaterial = this.matPedra; // alteraçao no material
         const angle = THREE.MathUtils.degToRad(90);
 
         const torre1 = new THREE.Mesh(torreGeometry, torreMaterial);
@@ -71,7 +74,7 @@ export class Ambiente {
         this._addBoxMerlons(torreFinal, 8, 20, 8);
 
         // --- Portão principal (gatehouse) via CSG: torres que avançam + passagem em arco ---
-        this.scene.add(buildGatehouse(torreMaterial));
+       //  this.scene.add(buildGatehouse(torreMaterial));
 
         // Ponte de acesso ao portão principal
         const gateBridge = new THREE.Mesh(
@@ -96,6 +99,13 @@ export class Ambiente {
         // Segmento de muro com a entrada (abertura entre muroP1p e muroP2)
         const muroP1Geo = new THREE.BoxGeometry(2, 15, 4);
         const muroP2Geo = new THREE.BoxGeometry(3, 15, 14);
+
+
+        [torreCentralGeometry, torreFinalGeometry, muroP1Geo, muroP2Geo].forEach(geo => escalarUVBox(geo, 2));
+
+        const portico = buildGatehouse(torreMaterial);
+        this.scene.add(portico);
+
         const muroP1 = new THREE.Mesh(muroP1Geo, torreMaterial);
         const muroP1p = new THREE.Mesh(muroP1Geo, torreMaterial);
         const muroP2 = new THREE.Mesh(muroP2Geo, torreMaterial);
@@ -150,18 +160,27 @@ export class Ambiente {
         [torre1, torre2, torre3, torre4].forEach(t =>
             carveTowerAccess(t, this.walkways, { slitBaseY: 17.2, slitHeight: 1.6 }));
 
+        this.scene.updateMatrixWorld(true);
+        [muroDireta1, muroDireta2, muroEsquerda1, muroFinal1, muroFinal2, muroFrontal1, muroFrontal2]
+        .forEach(muro => aplicarUVMundo(muro, 4));
+        [torre1, torre2, torre3, torre4].forEach(torre => aplicarUVMundo(torre, 2, { cilindrico: true, raio: 5 }));
+        aplicarUVMundo(portico, 4);
+
+
         this._buildInternalBuildings();
         this._buildStairs();
         this._buildBridges();
 
         // Parte externa: água, acesso (areia + grama) e ilha octogonal
         buildExterior(this.scene);
+
     }
 
     // Anel de ameias no topo de uma torre cilíndrica
     _addTowerMerlons(torreMesh, radius, merlonCount = 12) {
         const merlonGeometry = new THREE.BoxGeometry(1.2, 2, 1.2);
-        const merlonMaterial = lambert('gray');
+        escalarUVBox(merlonGeometry, 2);
+        const merlonMaterial = this.matPedra; // alteraçao no material;
 
         for (let i = 0; i < merlonCount; i++) {
             const theta = (i / merlonCount) * Math.PI * 2;
@@ -181,7 +200,8 @@ export class Ambiente {
     _addBoxMerlons(mesh, width, height, depth, merlonSize = 1, gap = 0.8) {
         const merlonHeight = 2;
         const merlonGeometry = new THREE.BoxGeometry(merlonSize, merlonHeight, merlonSize);
-        const merlonMaterial = lambert('gray');
+        escalarUVBox(merlonGeometry, 2);
+        const merlonMaterial = this.matPedra; // alteraçao no material;
         const topY = height / 2 + merlonHeight / 2;
 
         const addRow = (length, alongX) => {
@@ -216,7 +236,8 @@ export class Ambiente {
     _addWallMerlons(mesh, height, length, merlonSize = 1, gap = 2.0) {
         const merlonHeight = 2;
         const merlonGeometry = new THREE.BoxGeometry(merlonSize, merlonHeight, merlonSize);
-        const merlonMaterial = lambert('gray');
+        escalarUVBox(merlonGeometry, 2);
+        const merlonMaterial = this.matPedra; // alteraçao no material;
         const topY = height / 2 + merlonHeight / 2;
 
         const step = merlonSize + gap;
@@ -261,9 +282,9 @@ export class Ambiente {
     // Duas construções internas do pátio (Construção A à esquerda, B à direita),
     // cada uma com segundo andar e porta de entrada estreitada por jambas laterais
     _buildInternalBuildings() {
-        const wallMaterial = lambert('gray');
+        const wallMaterial = this.matPedra; // alteraçao no material
         const floorMaterial = lambert('darkgray');
-        const jambMaterial = lambert('gray');
+        const jambMaterial = this.matPedra; // alteraçao no material
 
         // Jambas laterais que estreitam o vão da porta de 12 (largura da parede)
         // para 5 unidades, centralizado - correção pedida pelo professor, que
@@ -320,6 +341,9 @@ export class Ambiente {
         const floorB = new THREE.Mesh(new THREE.BoxGeometry(12, 0.5, 16), floorMaterial);
         floorB.position.set(14, 8.25, -5);
         this.scene.add(floorB);
+
+        [jambALeft, jambARight, jambBLeft, jambBRight, wallA_Back, wallA_Left, wallA_Right, wallA_FrontTop, wallB_Back, wallB_Left, wallB_Right, wallB_FrontTop]
+        .forEach(m => escalarUVBox(m.geometry, 2));
     }
 
     // Escadas do castelo: 2 internas (acesso ao segundo andar das construções) e

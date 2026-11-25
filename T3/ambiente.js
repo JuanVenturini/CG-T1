@@ -73,9 +73,7 @@ export class Ambiente {
         this._addBoxMerlons(torreCentral2, 6, 20, 10);
         this._addBoxMerlons(torreFinal, 8, 20, 8);
 
-        // --- Portão principal (gatehouse) via CSG: torres que avançam + passagem em arco ---
-       //  this.scene.add(buildGatehouse(torreMaterial));
-
+     
         // Ponte de acesso ao portão principal
         const gateBridge = new THREE.Mesh(
             new THREE.BoxGeometry(18, 0.1, 7),
@@ -101,7 +99,7 @@ export class Ambiente {
         const muroP2Geo = new THREE.BoxGeometry(3, 15, 14);
 
 
-        [torreCentralGeometry, torreFinalGeometry, muroP1Geo, muroP2Geo].forEach(geo => escalarUVBox(geo, 2));
+        [torreCentralGeometry, torreFinalGeometry, muroP1Geo, muroP2Geo].forEach(geo => escalarUVBox(geo, 4));
 
         const portico = buildGatehouse(torreMaterial);
         this.scene.add(portico);
@@ -158,12 +156,12 @@ export class Ambiente {
         // Torres cilíndricas acessíveis (CSG): poço no topo + portas em arco para os passeios + seteiras
         this.scene.updateMatrixWorld(true);
         [torre1, torre2, torre3, torre4].forEach(t =>
-            carveTowerAccess(t, this.walkways, { slitBaseY: 17.2, slitHeight: 1.6 }));
+            carveTowerAccess(t, this.walkways, { slitBaseY: 17.2, slitHeight: 1.6, floorY: 15.05 }));
 
         this.scene.updateMatrixWorld(true);
-        [muroDireta1, muroDireta2, muroEsquerda1, muroFinal1, muroFinal2, muroFrontal1, muroFrontal2]
-        .forEach(muro => aplicarUVMundo(muro, 4));
-        [torre1, torre2, torre3, torre4].forEach(torre => aplicarUVMundo(torre, 2, { cilindrico: true, raio: 5 }));
+        [muroDireta1, muroDireta2, muroEsquerda1, muroFinal1, muroFinal2, muroFrontal1, muroFrontal2, torreCentral1, torreCentral2, 
+            torreFinal, muroP1, muroP1p, muroP2].forEach(muro => aplicarUVMundo(muro, 4));
+        [torre1, torre2, torre3, torre4].forEach(torre => aplicarUVMundo(torre, 4, { cilindrico: true, raio: 5 }));
         aplicarUVMundo(portico, 4);
 
 
@@ -179,7 +177,7 @@ export class Ambiente {
     // Anel de ameias no topo de uma torre cilíndrica
     _addTowerMerlons(torreMesh, radius, merlonCount = 12) {
         const merlonGeometry = new THREE.BoxGeometry(1.2, 2, 1.2);
-        escalarUVBox(merlonGeometry, 2);
+        escalarUVBox(merlonGeometry, 4);
         const merlonMaterial = this.matPedra; // alteraçao no material;
 
         for (let i = 0; i < merlonCount; i++) {
@@ -200,7 +198,7 @@ export class Ambiente {
     _addBoxMerlons(mesh, width, height, depth, merlonSize = 1, gap = 0.8) {
         const merlonHeight = 2;
         const merlonGeometry = new THREE.BoxGeometry(merlonSize, merlonHeight, merlonSize);
-        escalarUVBox(merlonGeometry, 2);
+        escalarUVBox(merlonGeometry, 4);
         const merlonMaterial = this.matPedra; // alteraçao no material;
         const topY = height / 2 + merlonHeight / 2;
 
@@ -236,7 +234,7 @@ export class Ambiente {
     _addWallMerlons(mesh, height, length, merlonSize = 1, gap = 2.0) {
         const merlonHeight = 2;
         const merlonGeometry = new THREE.BoxGeometry(merlonSize, merlonHeight, merlonSize);
-        escalarUVBox(merlonGeometry, 2);
+        escalarUVBox(merlonGeometry, 4);
         const merlonMaterial = this.matPedra; // alteraçao no material;
         const topY = height / 2 + merlonHeight / 2;
 
@@ -343,7 +341,7 @@ export class Ambiente {
         this.scene.add(floorB);
 
         [jambALeft, jambARight, jambBLeft, jambBRight, wallA_Back, wallA_Left, wallA_Right, wallA_FrontTop, wallB_Back, wallB_Left, wallB_Right, wallB_FrontTop]
-        .forEach(m => escalarUVBox(m.geometry, 2));
+        .forEach(m => escalarUVBox(m.geometry, 4));
     }
 
     // Escadas do castelo: 2 internas (acesso ao segundo andar das construções) e

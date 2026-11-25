@@ -1,0 +1,148 @@
+import * as THREE from 'three';
+import Stats from '../build/jsm/libs/stats.module.js';
+import {
+    initRenderer,
+    onWindowResize
+} from '../libs/util/util.js';
+import { Ambiente } from './ambiente.js';
+import { CameraController } from './cameraController.js';
+import { ShootingSystem } from './disparos.js';
+import { CollisionSystem } from './colisao.js';
+import { Door } from './porta.js';
+import { LightingSystem } from './iluminacao.js';
+import { KeySystem } from './chaves.js';
+import { EnemySystem } from './inimigos.js';
+import { PortalSystem } from './portal.js';
+
+let scene, renderer;
+
+scene = new THREE.Scene();
+renderer = initRenderer();
+
+// Iluminação dia/noite (tecla H) + sombras. Substitui a luz padrão do T1.
+const lighting = new LightingSystem(scene, renderer);
+
+
+
+// Contador de FPS para medir o custo das sombras. Pode ser escondido na entrega.
+const stats = new Stats();
+// Canto superior esquerdo: FPS em cima e dia/noite logo abaixo (um não cobre o outro)
+const hudEsquerda = document.createElement('div');
+Object.assign(hudEsquerda.style, {
+    position: 'fixed',
+    top: '12px',
+    left: '12px',
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: '8px',
+    zIndex: '999'
+});
+
+Object.assign(stats.dom.style, { position: 'static', borderRadius: '6px', overflow: 'hidden' });
+Object.assign(lighting.label.style, { position: 'static' });
+hudEsquerda.append(stats.dom, lighting.label);
+document.body.appendChild(hudEsquerda);
+
+const ambiente = new Ambiente(scene);
+ambiente.buildCastle();
+
+const cameraControl = new CameraController(renderer, scene);
+const shootingSystem = new ShootingSystem(scene, cameraControl);
+const collisionSystem = new CollisionSystem(scene, cameraControl);
+
+
+const keySystem = new KeySystem(scene, cameraControl);
+const enemySystem = new EnemySystem(scene, lighting, keySystem);
+enemySystem.load();
+
+// Portal:
+const portal = new PortalSystem(scene, cameraControl, keySystem, lighting);
+portal.onPortalEnter = () => console.log('Entrou no portal!'); // troque pelo que o jogo fizer ao final
+
+
+// As 3 portas do castelo, com animação ao aproximar (ver porta.js)
+const doors = [
+    // Portão principal: mecanismo de grade (portcullis), sobe verticalmente
+    new Door(scene, new THREE.Vector3(0, 0, -30), 0, 5, 8, 0.5, 'porticullis', 8),
+
+    // Porta da Construção A (esquerda): dobradiça, vão de X=-16.5 a -11.5
+    // (bate exatamente com os jambs em ambiente.js). swingSign=-1 fixa a
+    // direção de abertura, então a porta abre igual não importa de que lado
+    // o jogador se aproxima.
+    new Door(scene, new THREE.Vector3(-11.5, 0, 3), Math.PI, 5, 6, 1, 'hinge', undefined, -1),
+
+    // Porta da Construção B (direita): mesma lógica espelhada, vão de X=11.5 a 16.5
+    new Door(scene, new THREE.Vector3(11.5, 0, 3), 0, 5, 6, 1, 'hinge', undefined, 1)
+];
+
+// Tudo que já está na cena passa a emitir e receber sombra.
+// (Objetos criados depois, como inimigos e ponte, devem chamar lighting.enableShadows)
+lighting.enableShadows(scene);
+
+// Ajusta o aspect da câmera E o tamanho do renderer sempre que a janela for redimensionada
+window.addEventListener('resize', () => onWindowResize(cameraControl.camera, renderer), false);
+
+window.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyK' && !e.repeat) keySystem.toggleAllKeys(portal.placedCount);
+});
+
+// Cria a mira (crosshair) fixa no centro da tela
+createCrosshair();
+
+function createCrosshair() {
+    const crosshair = document.createElement('div');
+    crosshair.id = 'crosshair';
+
+    Object.assign(crosshair.style, {
+        position: 'fixed',
+        top: '50%',
+        left: '50%',
+        width: '6px',
+        height: '6px',
+        marginTop: '-3px',
+        marginLeft: '-3px',
+        borderRadius: '50%',
+        backgroundColor: '#ffffff',
+        border: '1px solid #000000',
+        pointerEvents: 'none', // garante que a mira nao bloqueie cliques/eventos do mouse
+        zIndex: '999'
+    });
+
+    document.body.appendChild(crosshair);
+}
+
+// Relogio para calcular o delta
+const clock = new THREE.Clock();
+
+
+render();
+function render() {
+    requestAnimationFrame(render);
+    stats.update();
+    
+
+    const delta = clock.getDelta();
+    const clampedDelta = Math.min(delta, 0.1);
+
+    cameraControl.update(clampedDelta);     // Camera orbital (quando ativa) e olhar do mouse (PointerLockControls cuida sozinho)
+    collisionSystem.update(clampedDelta);   // Movimentaçao em FPP com colisao/deslize + altura suave (escada/queda)
+
+    // Caiu na água (fora da plataforma/acesso): volta para o início
+    if (cameraControl.mode === 'FPP' && cameraControl.camera.position.y < 1) {
+        cameraControl.camera.position.set(0, 2, -75);
+        collisionSystem.currentGroundY = 0;
+        collisionSystem.verticalVelocity = 0;
+    }
+    
+    shootingSystem.update(clampedDelta);    // Atualiza a posiçao dos projeteis e remove os que colidiram/expiraram
+    lighting.update(clampedDelta);          // Transição suave dia <-> noite
+    enemySystem.update(clampedDelta);
+    keySystem.update(clampedDelta);
+    portal.update(clampedDelta);
+
+    // Atualiza o estado de abertura de cada porta com base na posição da câmera
+    doors.forEach(door => door.update(clampedDelta, cameraControl.camera.position));
+
+    renderer.render(scene, cameraControl.camera);
+}

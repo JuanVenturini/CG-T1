@@ -3,7 +3,8 @@ import { cutSlits, carveTowerAccess, buildGatehouse } from './csgUtils.js';
 import { buildExterior } from './externo.js';
 import { createGroundPlaneXZ } from '../libs/util/util.js';
 import { lambert } from './materiais.js';
-import { materialArenito, aplicarUVMundo, escalarUVBox } from './texturas.js';
+import { materialArenito, aplicarUVMundo, escalarUVBox, materialGrama } from './texturas.js';
+
 
 // Castelo inspirado no Castelo de Bodiam: paredes e torres externas fiéis ao
 // modelo real, com pátio interno próprio (2 construções + escadas de acesso
@@ -22,6 +23,7 @@ export class Ambiente {
         // O chão do castelo vira uma plataforma 80x80, elevada em relação à água (plano base)
         plane.geometry.dispose();
         plane.geometry = new THREE.PlaneGeometry(80, 80);
+        plane.material = materialGrama({largura: 80, profundidade: 80, metrosPorTile: 10}); // alteraçao no material
         this.scene.add(plane);
 
         // --- Torres cilíndricas (cantos do castelo) ---

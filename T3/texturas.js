@@ -133,3 +133,68 @@ export function aplicarUVMundo(mesh, metrosPorTile = 2, { cilindrico = false, ra
   mesh.geometry = geo;
   return mesh;
 }
+
+// Grama
+
+const BASE_GRAMA = 'assets/texturas/grama/';
+const grama = {
+  map: carregar(BASE_GRAMA + 'grama_diff.jpg', { srgb: true }),
+  normalMap: carregar(BASE_GRAMA + 'grama_normal.jpg'),
+};
+
+/**
+ * Material de grama para um plano (PlaneGeometry tem UV 0..1, então o repeat
+ * é calculado a partir do tamanho real do plano). As texturas são clonadas
+ * (compartilham a imagem) para o repeat não afetar outros usos.
+ *   largura/profundidade: tamanho do plano em unidades do mundo
+ *   metrosPorTile: tamanho de uma repetição da textura
+ */
+
+export function materialGrama({ largura = 80, profundidade = 80, metrosPorTile = 6, intensidadeNormal = 0.8 } = {}) {
+ const ajustar = (t) => {
+    const c = t.clone();
+    c.needsUpdate = true;
+    c.wrapS = c.wrapT = THREE.RepeatWrapping;
+    c.repeat.set(largura / metrosPorTile, profundidade / metrosPorTile);
+    return c;
+ }
+ return new THREE.MeshPhongMaterial({
+    map: ajustar(grama.map),
+    normalMap: ajustar(grama.normalMap),
+    normalScale: new THREE.Vector2(intensidadeNormal, intensidadeNormal),
+    specular: 0x000000,
+    shininess: 1,
+  });
+}
+
+// Portao De Madeira
+const BASE_PORTAO = 'assets/texturas/portao/';
+const portao = {
+  map: carregar(BASE_PORTAO + 'portao_diff.jpg', { srgb: true }),
+  normalMap: carregar(BASE_PORTAO + 'portao_normal.png'),
+};
+
+/**
+ * Material do portão. A textura é uma folha dupla com painéis e rebites,
+ * pensada para cobrir o portão INTEIRO uma vez (repeat 1x1): use em uma
+ * geometria com UV 0..1 (PlaneGeometry / face de BoxGeometry).
+ * Para uma folha de largura L e altura A, ajuste repeatX/repeatY se quiser
+ * mais fileiras de painéis sem esticar.
+ */
+
+export function materialPortao({ repeatX = 1, repeatY = 1, intensidadeNormal = 1.0 } = {}) {
+  const ajustar = (t) => {
+    const c = t.clone();
+    c.needsUpdate = true;
+    c.wrapS = c.wrapT = THREE.repeatWrapping;
+    c.repeat.set(repeatX, repeatY);
+    return c;
+  };
+  return new THREE.MeshPhongMaterial({
+    map: ajustar(portao.map),
+    normalMap: ajustar(portao.normalMap), 
+    normalScale: new THREE.Vector2(intensidadeNormal, intensidadeNormal),
+    specular: 0x222222,
+    shininess: 8,
+  });
+}

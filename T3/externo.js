@@ -49,7 +49,7 @@ export function buildExterior(scene) {
     // O topo fica 0.02 abaixo do chão (y=0) para não brigar com o plano do castelo.
     const baseH = -WATER_Y;
     const castleBase = new THREE.Mesh(new THREE.BoxGeometry(80, baseH, 80), stoneMat);
-    castleBase.position.set(0, WATER_Y + baseH / 2 - 0.02, 0);
+    castleBase.position.set(0, WATER_Y + baseH / 2 - 0.12, 0);
     scene.add(castleBase);
 
     // --- Acesso: base de pedra + grama (com a pista recortada por CSG) + areia ---

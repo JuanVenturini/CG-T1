@@ -47,6 +47,19 @@ document.body.appendChild(hudEsquerda);
 const ambiente = new Ambiente(scene);
 ambiente.buildCastle();
 
+setTimeout(() => {
+    const ray = new THREE.Raycaster(new THREE.Vector3(0, 5, 0), new THREE.Vector3(0, -1, 0));
+    const hits = ray.intersectObjects(scene.children, true);
+    console.log(hits.slice(0, 5).map(h => ({
+        y: h.point.y,
+        geometria: h.object.geometry.type,
+        parametros: h.object.geometry.parameters,
+        material: h.object.material.type,
+        cor: h.object.material.color?.getHexString?.(),
+        pai: h.object.parent?.type,
+    })));
+}, 2000);
+
 const cameraControl = new CameraController(renderer, scene);
 const shootingSystem = new ShootingSystem(scene, cameraControl);
 const collisionSystem = new CollisionSystem(scene, cameraControl);

@@ -46,7 +46,7 @@ export function buildExterior(scene, pegada = {minX: -40, maxX: 40, minZ: -40, m
     water.position.set(0, WATER_Y, -40);
     scene.add(water);
 
-     const baseH = -WATER_Y;
+    const baseH = -WATER_Y;
     let castleBase;
     if (pegada.casco) {
         // Prisma com o contorno real do castelo (cantos curvos das torres).

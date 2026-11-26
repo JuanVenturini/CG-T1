@@ -3,7 +3,7 @@ import { cutSlits, carveTowerAccess, buildGatehouse } from './csgUtils.js';
 import { buildExterior } from './externo.js';
 import { createGroundPlaneXZ } from '../libs/util/util.js';
 import { lambert } from './materiais.js';
-import { materialArenito, aplicarUVMundo, escalarUVBox, materialGrama } from './texturas.js';
+import { materialArenito, aplicarUVMundo, escalarUVBox, materialGrama, materialTabuas, materialEscada } from './texturas.js';
 
 
 // Castelo inspirado no Castelo de Bodiam: paredes e torres externas fiéis ao
@@ -14,6 +14,8 @@ export class Ambiente {
         this.scene = scene;
         this.walkways = []; // passeios dos muros (usados para abrir as portas das torres)
         this.matPedra = materialArenito(); // um material para todo o castelo 
+        this.matMadeira = materialTabuas()
+        this.matEscada = materialEscada();
 
     }
 
@@ -77,10 +79,9 @@ export class Ambiente {
 
      
         // Ponte de acesso ao portão principal
-        const gateBridge = new THREE.Mesh(
-            new THREE.BoxGeometry(18, 0.1, 7),
-            lambert('darkgray')
-        );
+        const gateBridgeGeo = new THREE.BoxGeometry(18, 0.1, 7);
+        escalarUVBox(gateBridgeGeo, 2);
+        const gateBridge = new THREE.Mesh(gateBridgeGeo, this.matMadeira);
         gateBridge.position.set(0, 14.95, -23);
         this.scene.add(gateBridge);
 
@@ -268,7 +269,8 @@ export class Ambiente {
     // lado de dentro, X positivo, pra não brigar com as ameias em X=-1.0)
     _addWallWalkway(mesh, height, length, walkWidth = 3, offsetX = 3, thickness = 0.1) {
         const walkGeometry = new THREE.BoxGeometry(walkWidth, thickness, length);
-        const walkMaterial = lambert('darkgray');
+        escalarUVBox(walkGeometry, 2);
+        const walkMaterial = this.matMadeira;
         const topY = height / 2 + thickness / 2;
 
         const walkway = new THREE.Mesh(walkGeometry, walkMaterial);
@@ -280,13 +282,11 @@ export class Ambiente {
 
     // Pontes que conectam as áreas elevadas do pátio interno
     _buildBridges() {
-        const floorMaterial = lambert('darkgray');
+        const floorMaterial = this.matMadeira;
 
-        // Liga as duas construções internas pela frente
-        const bridgeAB = new THREE.Mesh(
-            new THREE.BoxGeometry(16, 0.5, 3),
-            floorMaterial
-        );
+        const bridgeGeo = new THREE.BoxGeometry(16, 0.5, 3);
+        escalarUVBox(bridgeGeo, 2);
+        const bridgeAB = new THREE.Mesh(bridgeGeo, floorMaterial);
         bridgeAB.position.set(0, 8, -1.2);
         this.scene.add(bridgeAB);
     }
@@ -362,14 +362,21 @@ export class Ambiente {
     // 2 de acesso aos muros (esquerda e direita) - todas em blocos pequenos
     // (0.5 de altura por degrau), tratadas como rampa contínua pelo colisao.js
     _buildStairs() {
-        const stairMaterial = lambert('lightgray');
+        const stairMaterial = this.matEscada; // alteraçao no material
 
         const createStaircase = (startX, startY, startZ, stepCount, stepWidth, stepHeight, stepDepth, dirZ = 1) => {
             for (let i = 0; i < stepCount; i++) {
-                const step = new THREE.Mesh(
-                    new THREE.BoxGeometry(stepWidth, stepHeight, stepDepth),
-                    stairMaterial
-                );
+                const stepGo = new THREE.BoxGeometry(stepWidth, stepHeight, stepDepth);
+                escalarUVBox(stepGo, 2);
+
+                const uv = stepGo.attributes.uv;
+                const ox = (i*0.37) % 1, oy = (i*0.61) % 1;
+                for (let j = 0; j < uv.count; j++) {
+                 uv.setXY(j, uv.getX(j) + ox, uv.getY(j) + oy);
+                }
+                uv.needsUpdate = true;
+
+                const step = new THREE.Mesh(stepGo, stairMaterial);
                 const posY = startY + (i * stepHeight) + (stepHeight / 2);
                 const posZ = startZ + (i * stepDepth * dirZ);
 

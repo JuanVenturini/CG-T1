@@ -134,67 +134,94 @@ export function aplicarUVMundo(mesh, metrosPorTile = 2, { cilindrico = false, ra
   return mesh;
 }
 
-// Grama
-
+// ---------- Grama (pátio interno do castelo) ----------
 const BASE_GRAMA = 'assets/texturas/grama/';
-const grama = {
-  map: carregar(BASE_GRAMA + 'grama_diff.jpg', { srgb: true }),
-  normalMap: carregar(BASE_GRAMA + 'grama_normal.jpg'),
-};
+
+// Texturas com repeat próprio: carregadas (e cacheadas) por combinação de parâmetros.
+// NÃO usar texture.clone() logo após loader.load(): o clone nasce antes da imagem
+// chegar e fica marcado para upload sem dados ("Texture marked for update but no image data").
+const cacheRepeat = new Map();
+function carregarComRepeat(caminho, rx, ry, opts = {}) {
+  const chave = `${caminho}|${rx}|${ry}`;
+  if (!cacheRepeat.has(chave)) {
+    const t = carregar(caminho, opts);
+    t.repeat.set(rx, ry);
+    cacheRepeat.set(chave, t);
+  }
+  return cacheRepeat.get(chave);
+}
 
 /**
  * Material de grama para um plano (PlaneGeometry tem UV 0..1, então o repeat
- * é calculado a partir do tamanho real do plano). As texturas são clonadas
- * (compartilham a imagem) para o repeat não afetar outros usos.
+ * é calculado a partir do tamanho real do plano).
  *   largura/profundidade: tamanho do plano em unidades do mundo
  *   metrosPorTile: tamanho de uma repetição da textura
  */
-
 export function materialGrama({ largura = 80, profundidade = 80, metrosPorTile = 6, intensidadeNormal = 0.8 } = {}) {
- const ajustar = (t) => {
-    const c = t.clone();
-    c.needsUpdate = true;
-    c.wrapS = c.wrapT = THREE.RepeatWrapping;
-    c.repeat.set(largura / metrosPorTile, profundidade / metrosPorTile);
-    return c;
- }
- return new THREE.MeshPhongMaterial({
-    map: ajustar(grama.map),
-    normalMap: ajustar(grama.normalMap),
+  const rx = largura / metrosPorTile;
+  const ry = profundidade / metrosPorTile;
+  return new THREE.MeshPhongMaterial({
+    map: carregarComRepeat(BASE_GRAMA + 'grama_diff.jpg', rx, ry, { srgb: true }),
+    normalMap: carregarComRepeat(BASE_GRAMA + 'grama_normal.jpg', rx, ry),
     normalScale: new THREE.Vector2(intensidadeNormal, intensidadeNormal),
     specular: 0x000000,
     shininess: 1,
   });
 }
 
-// Portao De Madeira
+// ---------- Portão de madeira (portão principal do pórtico) ----------
 const BASE_PORTAO = 'assets/texturas/portao/';
-const portao = {
-  map: carregar(BASE_PORTAO + 'portao_diff.jpg', { srgb: true }),
-  normalMap: carregar(BASE_PORTAO + 'portao_normal.png'),
-};
 
 /**
  * Material do portão. A textura é uma folha dupla com painéis e rebites,
  * pensada para cobrir o portão INTEIRO uma vez (repeat 1x1): use em uma
  * geometria com UV 0..1 (PlaneGeometry / face de BoxGeometry).
- * Para uma folha de largura L e altura A, ajuste repeatX/repeatY se quiser
- * mais fileiras de painéis sem esticar.
+ * repeatX = 0.5 mostra só uma das duas folhas (porta comum).
  */
-
 export function materialPortao({ repeatX = 1, repeatY = 1, intensidadeNormal = 1.0 } = {}) {
-  const ajustar = (t) => {
-    const c = t.clone();
-    c.needsUpdate = true;
-    c.wrapS = c.wrapT = THREE.repeatWrapping;
-    c.repeat.set(repeatX, repeatY);
-    return c;
-  };
   return new THREE.MeshPhongMaterial({
-    map: ajustar(portao.map),
-    normalMap: ajustar(portao.normalMap), 
+    map: carregarComRepeat(BASE_PORTAO + 'portao_diff.jpg', repeatX, repeatY, { srgb: true }),
+    normalMap: carregarComRepeat(BASE_PORTAO + 'portao_normal.png', repeatX, repeatY),
     normalScale: new THREE.Vector2(intensidadeNormal, intensidadeNormal),
     specular: 0x222222,
     shininess: 8,
+  });
+}
+
+// ---------- Tábuas de madeira (pontes, passeios dos muros, pisos de madeira) ----------
+const BASE_TABUAS = 'assets/texturas/pontes/';
+
+/**
+ * Material de tábuas. As tábuas correm ao longo do eixo V da textura.
+ * Use junto com escalarUVBox(geometria, metrosPorTile) para que o tamanho
+ * das tábuas seja o mesmo em qualquer peça (repeat fica em 1).
+ */
+export function materialTabuas({ intensidadeNormal = 1.0, cor = 0xffffff } = {}) {
+  return new THREE.MeshPhongMaterial({
+    color: cor,
+    map: carregarComRepeat(BASE_TABUAS + 'tabuas_diff.jpg', 1, 1, { srgb: true }),
+    normalMap: carregarComRepeat(BASE_TABUAS + 'tabuas_normal.png', 1, 1),
+    normalScale: new THREE.Vector2(intensidadeNormal, intensidadeNormal),
+    specular: 0x111111,
+    shininess: 4,
+  });
+}
+
+// Escadas
+
+const BASE_ESCADA = 'assets/texturas/escadas/';
+
+/**
+ * Material das escadas (cedro claro). Mesma ideia das tábuas: UV em metros
+ * via escalarUVBox, repeat em 1.
+ */
+export function materialEscada({ intensidadeNormal = 1.0, cor = 0xffffff } = {}) {
+  return new THREE.MeshPhongMaterial({
+    color: cor,
+    map: carregarComRepeat(BASE_ESCADA + 'escada_diff.jpg', 1, 1, { srgb: true }),
+    normalMap: carregarComRepeat(BASE_ESCADA + 'escada_normal.png', 1, 1),
+    normalScale: new THREE.Vector2(intensidadeNormal, intensidadeNormal),
+    specular: 0x111111,
+    shininess: 6,
   });
 }

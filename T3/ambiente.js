@@ -3,7 +3,7 @@ import { cutSlits, carveTowerAccess, buildGatehouse } from './csgUtils.js';
 import { buildExterior } from './externo.js';
 import { createGroundPlaneXZ } from '../libs/util/util.js';
 import { lambert } from './materiais.js';
-import { materialArenito, aplicarUVMundo, escalarUVBox, materialGrama, materialTabuas, materialEscada } from './texturas.js';
+import { materialArenito, aplicarUVMundo, escalarUVBox, materialGrama, materialTabuas, materialEscada, materialTeto, } from './texturas.js';
 
 
 // Castelo inspirado no Castelo de Bodiam: paredes e torres externas fiéis ao
@@ -16,6 +16,7 @@ export class Ambiente {
         this.matPedra = materialArenito(); // um material para todo o castelo 
         this.matMadeira = materialTabuas()
         this.matEscada = materialEscada();
+        this.matTeto = materialTeto();
 
     }
 
@@ -295,7 +296,9 @@ export class Ambiente {
     // cada uma com segundo andar e porta de entrada estreitada por jambas laterais
     _buildInternalBuildings() {
         const wallMaterial = this.matPedra; // alteraçao no material
-        const floorMaterial = lambert('darkgray');
+        // topo = tábuas de piso (onde se anda) | fundo e laterais = forro (visto de baixo)
+      //  const floorMaterial = [this.matTeto, this.matTeto, this.matMadeira, this.matTeto, this.matTeto, this.matTeto];
+        const floorMaterial = this.matTeto; // alteraçao no material
         const jambMaterial = this.matPedra; // alteraçao no material
 
         // Jambas laterais que estreitam o vão da porta de 12 (largura da parede)
@@ -356,6 +359,8 @@ export class Ambiente {
 
         [jambALeft, jambARight, jambBLeft, jambBRight, wallA_Back, wallA_Left, wallA_Right, wallA_FrontTop, wallB_Back, wallB_Left, wallB_Right, wallB_FrontTop]
         .forEach(m => escalarUVBox(m.geometry, 4));
+
+        [floorA, floorB].forEach(m => escalarUVBox(m.geometry, 6));
     }
 
     // Escadas do castelo: 2 internas (acesso ao segundo andar das construções) e

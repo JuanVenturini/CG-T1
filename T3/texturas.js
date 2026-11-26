@@ -208,7 +208,7 @@ export function materialTabuas({ intensidadeNormal = 1.0, cor = 0xffffff } = {})
 }
 
 // Escadas
-
+// O material atual das escadas nao esta muito bonito, porem e tranquilamente trocavel nesta parte do codigo
 const BASE_ESCADA = 'assets/texturas/escadas/';
 
 /**
@@ -223,5 +223,20 @@ export function materialEscada({ intensidadeNormal = 1.0, cor = 0xffffff } = {})
     normalScale: new THREE.Vector2(intensidadeNormal, intensidadeNormal),
     specular: 0x111111,
     shininess: 6,
+  });
+}
+
+// ---------- Madeira de teto (forro das construções internas) ----------
+const BASE_TETO = 'assets/texturas/telhado/';
+
+/** Material do forro/teto (tábuas de telhado, com frestas escuras). UV em metros via escalarUVBox. */
+export function materialTeto({ intensidadeNormal = 1.0, cor = 0xffffff } = {}) {
+  return new THREE.MeshPhongMaterial({
+    color: cor,
+    map: carregarComRepeat(BASE_TETO + 'teto_diff.jpg', 1, 1, { srgb: true }),
+    normalMap: carregarComRepeat(BASE_TETO + 'teto_normal.png', 1, 1),
+    normalScale: new THREE.Vector2(intensidadeNormal, intensidadeNormal),
+    specular: 0x111111,
+    shininess: 4,
   });
 }

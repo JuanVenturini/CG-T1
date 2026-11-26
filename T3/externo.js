@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CSG } from '../libs/other/CSGMesh.js';
 import { lambert } from './materiais.js';
 import { buildArchWall } from './csgUtils.js';
+import { materialGrama } from './texturas.js';
 
 // Parte externa (inspirada no acesso de Bodiam do enunciado):
 //   - plano base = ÁGUA (y = WATER_Y), mais baixo que tudo;
@@ -24,7 +25,7 @@ function placed(geometry, x, y, z) {
     return m;
 }
 
-export function buildExterior(scene) {
+export function buildExterior(scene, pegada = {minX: -40, maxX: 40, minZ: -40, maxZ: 40}) {
     const stoneMat = lambert('#8c8372');   // borda de pedra (laterais do acesso)
     const sandMat = lambert('#d8c08a');    // areia
     const grassMat = lambert('#4f8a2e');   // verde
@@ -34,7 +35,7 @@ export function buildExterior(scene) {
     const GRASS_TOP = 0.15;
     const PATH_W = 4.4;      // largura da pista de areia
     const CAUSEWAY_W = 9;    // largura total do acesso (areia + 2 faixas de grama)
-    const FRONT_Z = -40;     // borda norte da plataforma do castelo
+    const FRONT_Z = pegada.minZ;     // borda norte da plataforma do castelo
     const END_Z = -64.2;     // fim do acesso = começo da ilha
     const len = FRONT_Z - END_Z; // 24.2
     const midZ = (FRONT_Z + END_Z) / 2;
@@ -45,11 +46,23 @@ export function buildExterior(scene) {
     water.position.set(0, WATER_Y, -40);
     scene.add(water);
 
-    // --- Pedestal de pedra sob o plano do castelo (do nível da água até o chão) ---
-    // O topo fica 0.02 abaixo do chão (y=0) para não brigar com o plano do castelo.
-    const baseH = -WATER_Y;
-    const castleBase = new THREE.Mesh(new THREE.BoxGeometry(80, baseH, 80), stoneMat);
-    castleBase.position.set(0, WATER_Y + baseH / 2 - 0.12, 0);
+     const baseH = -WATER_Y;
+    let castleBase;
+    if (pegada.casco) {
+        // Prisma com o contorno real do castelo (cantos curvos das torres).
+        // O Shape usa (x, -z) porque a rotação -90° em X leva y para -z.
+        const shape = new THREE.Shape(pegada.casco.map(p => new THREE.Vector2(p[0], -p[1])));
+        const baseGeo = new THREE.ExtrudeGeometry(shape, { depth: baseH - 0.15, bevelEnabled: false });
+        baseGeo.rotateX(-Math.PI / 2);
+        // ExtrudeGeometry: grupo 0 = tampas (topo/fundo), grupo 1 = laterais.
+        // As UVs das tampas já estão em metros, então largura/profundidade = 1.
+        const grassTopMat = materialGrama({ largura: 1, profundidade: 1, metrosPorTile: 6 });
+        castleBase = new THREE.Mesh(baseGeo, [grassTopMat, stoneMat]);
+        castleBase.position.set(0, WATER_Y, 0);   // topo em y = -0.15, abaixo do plano (y = -0.1)
+    } else {
+        castleBase = new THREE.Mesh(new THREE.BoxGeometry(80, baseH, 80), stoneMat);
+        castleBase.position.set(0, WATER_Y + baseH / 2 - 0.15, 0);
+    }
     scene.add(castleBase);
 
     // --- Acesso: base de pedra + grama (com a pista recortada por CSG) + areia ---

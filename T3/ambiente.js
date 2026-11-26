@@ -167,12 +167,24 @@ export class Ambiente {
         aplicarUVMundo(portico, 4);
 
 
+        const pegada = this._ajustarPlanoAoCastelo(
+            plane,
+            [torre1, torre2, torre3, torre4],
+            portico,
+            [torre1, torre2, torre3, torre4,
+             torreCentral1, torreCentral2, torreFinal,
+             muroDireta1, muroDireta2, muroEsquerda1, muroFinal1, muroFinal2,
+             muroFrontal1, muroFrontal2, muroP1, muroP1p, muroP2,
+             portico]
+        );
+
+
         this._buildInternalBuildings();
         this._buildStairs();
         this._buildBridges();
 
         // Parte externa: água, acesso (areia + grama) e ilha octogonal
-        buildExterior(this.scene);
+         buildExterior(this.scene, pegada);
 
     }
 
@@ -374,4 +386,65 @@ export class Ambiente {
         createStaircase(-22.75, 0, 13.95, 30, 3, 0.5, 0.6, -1);   // Muro esquerdo
         createStaircase(22.75, 0, -13.95, 30, 3, 0.5, 0.6, 1);    // Muro direito
     }
+
+
+    // Correção: tamanho plano/ajuste
+
+    // Plano de grama escondido por dentro das muralhas + contorno (casco) da pegada do castelo
+    _ajustarPlanoAoCastelo(plane, torres, portico, pecas) {
+        this.scene.updateMatrixWorld(true);
+
+        // 1) Casco convexo (em XZ) de todas as peças: contorno externo, com os cantos curvos das torres
+        const pts = [];
+        const v = new THREE.Vector3();
+        pecas.forEach(o => {
+            const p = o.geometry.attributes.position;
+            for (let i = 0; i < p.count; i++) {
+                v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
+                pts.push([v.x, v.z]);
+            }
+        });
+        pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+        const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+        const baixo = [];
+        for (const p of pts) {
+            while (baixo.length >= 2 && cross(baixo[baixo.length - 2], baixo[baixo.length - 1], p) <= 0) baixo.pop();
+            baixo.push(p);
+        }
+        const cima = [];
+        for (let i = pts.length - 1; i >= 0; i--) {
+            const p = pts[i];
+            while (cima.length >= 2 && cross(cima[cima.length - 2], cima[cima.length - 1], p) <= 0) cima.pop();
+            cima.push(p);
+        }
+        baixo.pop(); cima.pop();
+        const casco = baixo.concat(cima);
+
+        // 2) Plano: retângulo pelos centros das torres cilíndricas + faixa até a saída do portão
+        const c = torres.map(t => t.getWorldPosition(new THREE.Vector3()));
+        const x0 = Math.min(...c.map(p => p.x)), x1 = Math.max(...c.map(p => p.x));
+        const z0 = Math.min(...c.map(p => p.z)), z1 = Math.max(...c.map(p => p.z));
+        const zPortao = new THREE.Box3().setFromObject(portico).min.z; // fim do túnel (lado -Z)
+        const f = 3; // meia largura da faixa (fica escondida dentro das torres do pórtico)
+
+        const pontos = [[x0, z1], [x1, z1], [x1, z0], [f, z0], [f, zPortao], [-f, zPortao], [-f, z0], [x0, z0]];
+        const shape = new THREE.Shape(pontos.map(([x, z]) => {
+            const l = plane.worldToLocal(new THREE.Vector3(x, plane.position.y, z));
+            return new THREE.Vector2(l.x, l.y);
+        }));
+
+        plane.geometry.dispose();
+        plane.geometry = new THREE.ShapeGeometry(shape);
+        // As UVs do ShapeGeometry já estão em metros, então largura/profundidade = 1
+        plane.material = materialGrama({ largura: 1, profundidade: 1, metrosPorTile: 6 });
+
+        const xs = casco.map(p => p[0]), zs = casco.map(p => p[1]);
+        return {
+            minX: Math.min(...xs), maxX: Math.max(...xs),
+            minZ: Math.min(...zs), maxZ: Math.max(...zs),
+            casco,
+        };
+    }
+
+
 }

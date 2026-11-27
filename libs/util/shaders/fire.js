@@ -11,7 +11,7 @@ export default class Fire extends THREE.Mesh {
    constructor(fireTex) { 
       var fireMaterial = new THREE.ShaderMaterial({
          defines: FireShader.defines,
-         uniforms: THREE.UniformsUtils.clone(FireShader.uniforms),
+         uniforms: THREE.UniformsUtils.clone(FireShader.uniforms),   
          vertexShader: FireShader.vertexShader,
          fragmentShader: FireShader.fragmentShader,
          transparent: true,

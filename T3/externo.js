@@ -3,9 +3,10 @@ import { CSG } from '../libs/other/CSGMesh.js';
 import { lambert } from './materiais.js';
 import { buildArchWall } from './csgUtils.js';
 import { escalarUVBox, materialGrama, materialTerra } from './texturas.js';
+import { createWater } from './agua.js';
 
 // Parte externa (inspirada no acesso de Bodiam do enunciado):
-//   - plano base = ÁGUA (y = WATER_Y), mais baixo que tudo;
+//   - plano base = ÁGUA com shader (y = WATER_Y), mais baixo que tudo;
 //   - castelo e acesso ficam mais altos que a água;
 //   - acesso = pista de areia no meio de duas faixas de grama, saindo do portão (norte, -Z)
 //     e terminando em uma ilha octogonal;
@@ -29,7 +30,6 @@ export function buildExterior(scene, pegada = {minX: -40, maxX: 40, minZ: -40, m
     const stoneMat = lambert('#8c8372');   // borda de pedra (laterais do acesso)
     const sandMat = materialTerra();    // areia
     const grassMat = materialGrama();   // verde
-    const waterMat = lambert('#2f5f8a');   // água (plano base)
 
     const SAND_TOP = 0.08;
     const GRASS_TOP = 0.09;
@@ -40,11 +40,8 @@ export function buildExterior(scene, pegada = {minX: -40, maxX: 40, minZ: -40, m
     const len = FRONT_Z - END_Z; // 24.2
     const midZ = (FRONT_Z + END_Z) / 2;
 
-    // --- Água: plano base, bem mais baixo que o castelo ---
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), waterMat);
-    water.rotation.x = -Math.PI / 2;
-    water.position.set(0, WATER_Y, -40);
-    scene.add(water);
+    // --- Água: plano base, bem mais baixo que o castelo (shader do repositório, ver agua.js) ---
+    scene.add(createWater({ y: WATER_Y, z: -40, size: 400 }));
 
     const baseH = -WATER_Y;
     let castleBase;

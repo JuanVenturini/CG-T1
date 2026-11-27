@@ -16,16 +16,18 @@ import { PortalSystem } from './portal.js';
 
 import { SkySystem } from './ceu.js';
 import { updateWater } from './agua.js';
+import { TorchSystem } from './tochas.js';
+
 
 let scene, renderer;
 
 scene = new THREE.Scene();
 renderer = initRenderer();
 
-// Iluminação dia/noite (tecla H) + sombras. Substitui a luz padrão do T1.
+// Iluminação dia/noite (tecla H) + sombras. Substitui a luz padrão do T1.          
 const lighting = new LightingSystem(scene, renderer);
 
-
+const torches = new TorchSystem(scene);
 
 // Contador de FPS para medir o custo das sombras. Pode ser escondido na entrega.
 const stats = new Stats();
@@ -50,19 +52,6 @@ document.body.appendChild(hudEsquerda);
 const ambiente = new Ambiente(scene);
 ambiente.buildCastle();
 
-setTimeout(() => {
-    const ray = new THREE.Raycaster(new THREE.Vector3(0, 5, 0), new THREE.Vector3(0, -1, 0));
-    const hits = ray.intersectObjects(scene.children, true);
-    console.log(hits.slice(0, 5).map(h => ({
-        y: h.point.y,
-        geometria: h.object.geometry.type,
-        parametros: h.object.geometry.parameters,
-        material: h.object.material.type,
-        cor: h.object.material.color?.getHexString?.(),
-        pai: h.object.parent?.type,
-    })));
-}, 2000);
-
 const cameraControl = new CameraController(renderer, scene);
 const shootingSystem = new ShootingSystem(scene, cameraControl);
 const collisionSystem = new CollisionSystem(scene, cameraControl);
@@ -71,6 +60,8 @@ const collisionSystem = new CollisionSystem(scene, cameraControl);
 const keySystem = new KeySystem(scene, cameraControl);
 const enemySystem = new EnemySystem(scene, lighting, keySystem);
 enemySystem.load();
+
+torches.load();                 // assíncrono, igual ao enemySystem.load()
 
 // Portal:
 const portal = new PortalSystem(scene, cameraControl, keySystem, lighting);
@@ -160,6 +151,7 @@ function render() {
     enemySystem.update(clampedDelta);
     keySystem.update(clampedDelta);
     portal.update(clampedDelta);
+    torches.update(clampedDelta);
 
     // Atualiza o estado de abertura de cada porta com base na posição da câmera
     doors.forEach(door => door.update(clampedDelta, cameraControl.camera.position));

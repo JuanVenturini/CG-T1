@@ -298,7 +298,11 @@ export class Ambiente {
         const wallMaterial = this.matPedra; // alteraçao no material
         // topo = tábuas de piso (onde se anda) | fundo e laterais = forro (visto de baixo)
       //  const floorMaterial = [this.matTeto, this.matTeto, this.matMadeira, this.matTeto, this.matTeto, this.matTeto];
-        const floorMaterial = this.matTeto; // alteraçao no material
+        const floorMaterial = [  // Ordem das fases no boxGeo = +-x, +y(topo), -y(fundo), +-z
+            this.matEscada, this.matEscada,  // laterais +-x
+            this.matTeto, this.matTeto, // topo e fundo
+            this.matEscada, this.matEscada // laterais +-z
+        ] // alteraçao no material
         const jambMaterial = this.matPedra; // alteraçao no material
 
         // Jambas laterais que estreitam o vão da porta de 12 (largura da parede)

@@ -14,6 +14,9 @@ import { KeySystem } from './chaves.js';
 import { EnemySystem } from './inimigos.js';
 import { PortalSystem } from './portal.js';
 
+import { SkySystem } from './ceu.js';
+import { updateWater } from './agua.js';
+
 let scene, renderer;
 
 scene = new THREE.Scene();
@@ -92,6 +95,8 @@ const doors = [
 // Tudo que já está na cena passa a emitir e receber sombra.
 // (Objetos criados depois, como inimigos e ponte, devem chamar lighting.enableShadows)
 lighting.enableShadows(scene);
+const sky = new SkySystem(scene, lighting, cameraControl.camera); // depois do enableShadows
+
 
 // Ajusta o aspect da câmera E o tamanho do renderer sempre que a janela for redimensionada
 window.addEventListener('resize', () => onWindowResize(cameraControl.camera, renderer), false);
@@ -150,6 +155,8 @@ function render() {
     
     shootingSystem.update(clampedDelta);    // Atualiza a posiçao dos projeteis e remove os que colidiram/expiraram
     lighting.update(clampedDelta);          // Transição suave dia <-> noite
+    sky.update(clampedDelta);
+    updateWater(clampedDelta, lighting);
     enemySystem.update(clampedDelta);
     keySystem.update(clampedDelta);
     portal.update(clampedDelta);

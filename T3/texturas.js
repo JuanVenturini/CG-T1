@@ -240,3 +240,16 @@ export function materialTeto({ intensidadeNormal = 1.0, cor = 0xffffff } = {}) {
     shininess: 4,
   });
 }
+
+const BASE_TERRA = 'assets/texturas/terra/';
+
+export function materialTerra({ intensidadeNormal = 1.0, cor = 0xffffff } = {}) {
+ return new THREE.MeshPhongMaterial({
+  color: cor,
+  map: carregarComRepeat(BASE_TERRA + 'sand_diff.jpg', 1, 1, { srgb: true }),
+  normalMap: carregarComRepeat(BASE_TERRA + 'sand_normal.png', 1, 1),
+  normalScale: new THREE.Vector2(intensidadeNormal, intensidadeNormal),
+  specular: 0x111111,
+  shininess: 4,
+ });
+}

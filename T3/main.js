@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { isStarted } from './carregamento.js';   // PRIMEIRO import do projeto: escuta o carregamento desde o início
+import { isStarted, onStart } from './carregamento.js';   // PRIMEIRO import do projeto: escuta o carregamento desde o início
 import Stats from '../build/jsm/libs/stats.module.js';
 import {
     initRenderer,
@@ -18,6 +18,7 @@ import { PortalSystem } from './portal.js';
 import { SkySystem } from './ceu.js';
 import { updateWater } from './agua.js';
 import { TorchSystem } from './tochas.js';
+import { PlayerHUD } from './hud.js';
 
 
 let scene, renderer;
@@ -29,6 +30,10 @@ renderer = initRenderer();
 const lighting = new LightingSystem(scene, renderer);
 
 const torches = new TorchSystem(scene);
+
+// Barra de vida, tecla G (invencível) e telas de morte/fim
+const hud = new PlayerHUD();
+onStart(() => hud.start());
 
 // Contador de FPS para medir o custo das sombras. Pode ser escondido na entrega.
 const stats = new Stats();
@@ -66,7 +71,7 @@ torches.load();                 // assíncrono, igual ao enemySystem.load()
 
 // Portal:
 const portal = new PortalSystem(scene, cameraControl, keySystem, lighting);
-portal.onPortalEnter = () => console.log('Entrou no portal!'); // troque pelo que o jogo fizer ao final
+portal.onPortalEnter = () => hud.win();   // fim do jogo
 
 
 // As 3 portas do castelo, com animação ao aproximar (ver porta.js)
@@ -135,8 +140,8 @@ function render() {
     const delta = clock.getDelta();
     const clampedDelta = Math.min(delta, 0.1);
 
-    // Antes do START só desenha a cena parada (o jogo não anda atrás da loading screen)
-    if (!isStarted()) {
+    // Antes do START, e nas telas de morte/fim, só desenha a cena parada
+    if (!isStarted() || hud.over) {
         renderer.render(scene, cameraControl.camera);
         return;
     }

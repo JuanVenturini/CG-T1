@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isStarted } from './carregamento.js';   // PRIMEIRO import do projeto: escuta o carregamento desde o início
 import Stats from '../build/jsm/libs/stats.module.js';
 import {
     initRenderer,
@@ -133,6 +134,12 @@ function render() {
 
     const delta = clock.getDelta();
     const clampedDelta = Math.min(delta, 0.1);
+
+    // Antes do START só desenha a cena parada (o jogo não anda atrás da loading screen)
+    if (!isStarted()) {
+        renderer.render(scene, cameraControl.camera);
+        return;
+    }
 
     cameraControl.update(clampedDelta);     // Camera orbital (quando ativa) e olhar do mouse (PointerLockControls cuida sozinho)
     collisionSystem.update(clampedDelta);   // Movimentaçao em FPP com colisao/deslize + altura suave (escada/queda)

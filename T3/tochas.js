@@ -146,6 +146,9 @@ export class TorchSystem {
         // O padrão (1, 2.5, 1) foi feito para o bloco grande do exemplo; num bloco ~3x menor o passo
         // fica grosso e a chama sai fraca. Reduzir o passo na mesma proporção mantém a aparência.
         fire.setFileScale(new THREE.Vector3(1, 2.5, 1).multiplyScalar(fw));
+        // O fire.js só preenche o uniform 'scale' dentro do update(). Se a cena for desenhada antes do
+        // primeiro update (ex.: loading screen), o valor é null e o render quebra. Por isso já deixo preenchido.
+        fire.material.uniforms.scale.value = fire.fireScale;
         fire.position.y = top + fh / 2 - 0.08;   // base do fogo um pouco dentro do cesto
         group.add(fire);
 

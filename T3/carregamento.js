@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { gerenteDeCarga } from './texturas.js';   // gerenciador próprio das texturas (não mexer no texturas.js)
 
 // Loading screen do T3: mostra o progresso REAL do carregamento e só deixa começar no botão START.
 //
@@ -93,31 +94,59 @@ button.addEventListener('click', () => {
 });
 
 // --- Progresso real vindo do three.js ---
-const manager = THREE.DefaultLoadingManager;
+// Há dois gerenciadores de carga no projeto:
+//   - THREE.DefaultLoadingManager: usado por quem não passa manager (GLTFLoader, besta, inimigos, tochas...);
+//   - gerenteDeCarga (texturas.js): usado pelas texturas do castelo.
+// A barra soma os dois, e o START só libera quando os dois terminarem.
+const trackers = [];
 
-manager.onStart = () => {
-    // Chegou arquivo novo (ex.: o GLB que só começa depois da textura): ainda não terminou
-    anyItem = true;
-    clearTimeout(readyTimer);
-    ready = false;
-};
+function render() {
+    const loaded = trackers.reduce((sum, t) => sum + t.loaded, 0);
+    const total = trackers.reduce((sum, t) => sum + t.total, 0);
+    if (total > 0) barInner.style.width = `${Math.round((loaded / total) * 100)}%`;
+}
 
-manager.onProgress = (url, loaded, total) => {
-    barInner.style.width = `${Math.round((loaded / total) * 100)}%`;
-    status.textContent = `${loaded} / ${total}  ${url.split('/').pop()}`;
-};
-
-manager.onLoad = () => {
+function checkDone() {
+    if (trackers.some((t) => t.loading)) return;
     // Só considera pronto se não vier mais nada logo em seguida (carregamentos encadeados)
     clearTimeout(readyTimer);
     readyTimer = setTimeout(setReady, 400);
-};
+}
 
-manager.onError = (url) => {
-    console.warn('[carregamento] falhou:', url);   // ex.: tocha.glb ausente: o jogo segue com o fallback
-};
+function track(manager, loadingAtStart = false) {
+    const t = { loaded: 0, total: 0, loading: loadingAtStart };
+    trackers.push(t);
+    if (loadingAtStart) anyItem = true;
 
-// Se nenhum arquivo for carregado (nada passou pelo gerenciador), libera mesmo assim
+    manager.onStart = (url, loaded, total) => {
+        anyItem = true;
+        t.loading = true;
+        t.loaded = loaded; t.total = total;
+        clearTimeout(readyTimer);
+        ready = false;
+    };
+    manager.onProgress = (url, loaded, total) => {
+        anyItem = true;
+        t.loading = true;
+        t.loaded = loaded; t.total = total;
+        render();
+        status.textContent = `${url.split('/').pop()}`;
+    };
+    manager.onLoad = () => {
+        t.loading = false;
+        checkDone();
+    };
+    manager.onError = (url) => {
+        console.warn('[carregamento] falhou:', url);   // ex.: tocha.glb ausente: o jogo segue com o fallback
+    };
+}
+
+track(THREE.DefaultLoadingManager);
+// As texturas começam a carregar assim que o texturas.js é avaliado (antes deste código rodar),
+// então já nasce "carregando"; o onLoad dele marca o fim.
+track(gerenteDeCarga, true);
+
+// Se nenhum arquivo for carregado (nada passou pelos gerenciadores), libera mesmo assim
 window.addEventListener('load', () => {
     setTimeout(() => { if (!ready && !anyItem) setReady(); }, 1500);
 });

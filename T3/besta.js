@@ -18,6 +18,7 @@ const WEAPON_POSITION = new THREE.Vector3(0.27, -0.27, -0.62); // posição no e
 const WEAPON_YAW = 0.05;                                     // leve giro para a ponta apontar para a mira
 
 const RELOAD_TIME = 1.0;        // segundos entre um disparo e o próximo
+const SHIELD_DROP = 0.9;        // quanto a besta desce na tela quando o escudo sobe
 const PROJECTILE_SCALE = 2.0;   // o dardo em voo é maior que o da besta, para ficar bem visível
 
 // A regra do T2 pede MeshLambertMaterial: reaproveita a textura de cor (e a normal) do modelo
@@ -46,6 +47,7 @@ export class Besta {
         this.armed = false;     // dardo na besta (pode atirar)?
         this.reloadTimer = 0;
         this.recoil = 0;        // 1 logo após o tiro, volta a 0
+        this.lowerAmount = 0;   // 0..1, definido pelo escudo: 1 = besta toda abaixada
 
         this.boltCenter = new THREE.Vector3(); // centro do dardo, no espaço da besta
         this.projectileGeometry = null;
@@ -148,7 +150,7 @@ export class Besta {
 
         this.root.position.set(
             WEAPON_POSITION.x,
-            WEAPON_POSITION.y - dip,
+            WEAPON_POSITION.y - dip - this.lowerAmount * SHIELD_DROP,
             WEAPON_POSITION.z + this.recoil * 0.1
         );
         this.root.rotation.set(this.recoil * 0.12, WEAPON_YAW, 0);

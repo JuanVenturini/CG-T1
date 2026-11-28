@@ -19,6 +19,8 @@ import { SkySystem } from './ceu.js';
 import { updateWater } from './agua.js';
 import { TorchSystem } from './tochas.js';
 import { PlayerHUD } from './hud.js';
+import { ShieldSystem } from './escudo.js';
+import { materialTabuas } from './texturas.js';
 
 
 let scene, renderer;
@@ -61,6 +63,11 @@ ambiente.buildCastle();
 const cameraControl = new CameraController(renderer, scene);
 const shootingSystem = new ShootingSystem(scene, cameraControl);
 const collisionSystem = new CollisionSystem(scene, cameraControl);
+
+// Escudo (botão direito): a besta desce junto, o tiro é bloqueado e o dano cai para 1%
+const shield = new ShieldSystem(cameraControl.camera, { besta: shootingSystem.besta, material: materialTabuas() });
+shootingSystem.canShoot = () => !shield.held;
+hud.shieldActive = () => shield.isUp;
 
 
 const keySystem = new KeySystem(scene, cameraControl);
@@ -156,6 +163,7 @@ function render() {
         collisionSystem.verticalVelocity = 0;
     }
     
+    shield.update(clampedDelta, cameraControl.mode === 'FPP');
     shootingSystem.update(clampedDelta);    // Atualiza a posiçao dos projeteis e remove os que colidiram/expiraram
     lighting.update(clampedDelta);          // Transição suave dia <-> noite
     sky.update(clampedDelta);

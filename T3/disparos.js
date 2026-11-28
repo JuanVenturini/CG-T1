@@ -13,7 +13,7 @@ const SCREEN_CENTER = new THREE.Vector2(0, 0);
 const BOLT_FORWARD = new THREE.Vector3(0, 0, -1); // a ponta do dardo aponta para -Z no modelo
 
 // Sistema de disparos: besta presa à câmera (ver besta.js), dardos saindo na direção da
-// mira ao clicar (qualquer botão do mouse), com colisão real (raycaster) contra o cenário
+// mira ao clicar (botão esquerdo), com colisão real (raycaster) contra o cenário
 // e contra os inimigos. O tempo de recarga é controlado pela própria besta.
 export class ShootingSystem {
     constructor(scene, cameraController) {
@@ -34,13 +34,17 @@ export class ShootingSystem {
             console.error('[besta] não consegui carregar assets/besta.glb', error);
         });
 
+        // Gancho para outros sistemas bloquearem o tiro (ex.: escudo levantado). main.js ajusta.
+        this.canShoot = () => true;
+
         this._initEventListeners();
     }
 
     _initEventListeners() {
         document.addEventListener('mousedown', (event) => {
-            // Qualquer botão do mouse atira (esquerdo, meio ou direito)
-            if (event.button === 1) event.preventDefault();
+            // Só o botão esquerdo atira (o direito é do escudo, ver escudo.js)
+            if (event.button !== 0) return;
+            if (!this.canShoot()) return;
             this._shoot();
         });
 
@@ -167,4 +171,4 @@ export class ShootingSystem {
             }
         }
     }
-}
+}   

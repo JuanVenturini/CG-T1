@@ -1,5 +1,6 @@
-    import * as THREE from 'three';
+import * as THREE from 'three';
     import { lambert } from './materiais.js';
+    import { sons } from './sons.js';   // T3: sons do portal e dos pedestais
 
     // Portal do interior do castelo (T2): 4 pedestais em volta de uma escotilha circular.
     // O jogador chega perto de um pedestal carregando uma chave -> a esfera voa até o pedestal.
@@ -181,6 +182,7 @@
 
             if (!this.opening && this.pedestals.every(p => p.filled && !p.flight)) {
                 this.opening = true;
+                sons.play('portal_abre');   // T3
                 this.portalGroup.visible = true;
             }
 
@@ -209,6 +211,7 @@
 
         _placeOrb(p, from) {
             p.filled = true;
+            sons.play('chave_pedestal');   // T3
 
             const material = new THREE.MeshPhongMaterial({
                 color: p.color, emissive: p.color, emissiveIntensity: 1, specular: 0xffffff, shininess: 80

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sons } from './sons.js';   // T3: som ao pegar a chave
 
 // Chaves do T2: esfera com emissão de luz solta pelos inimigos ao morrer.
 // O jogador coleta ao chegar perto; um contador no canto da tela mostra quantas
@@ -97,6 +98,7 @@ export class KeySystem {
                 this.keys.splice(i, 1);
 
                 this.collected++;
+                sons.play('chave');   // T3
                 if (this.cheatActive) this.savedCollected++; // coletada de verdade durante o teste: não se perde ao desligar
                 this._updateHud();
             }

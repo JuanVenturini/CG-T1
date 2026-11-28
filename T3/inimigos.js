@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../build/jsm/loaders/GLTFLoader.js';
+import { sons } from './sons.js';   // T3: sons dos inimigos
 
 // Inimigos do T2: 2 modelos importados (.glb), 2 instâncias de cada = 4 inimigos.
 //  - fantasma: flutua e morre com 3 disparos
@@ -207,6 +208,9 @@ class Enemy {
         this.hp = Math.max(0, this.hp - amount);
         this._updateBar();
         this.flashTimer = 0.1;
+
+        // T3: som de acerto (ou de morte, se foi o último)
+        sons.play(this.hp === 0 ? 'inimigo_morre' : 'inimigo_atingido');
 
         if (this.hp === 0) this._die();
     }

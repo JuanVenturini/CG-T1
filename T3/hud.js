@@ -17,6 +17,8 @@
 //
 // O escudo ainda não existe: quando existir, ligue  hud.shieldActive = () => shield.isUp;
 
+import { sons } from './sons.js';
+
 const HIT_DAMAGE = 0.10;      // 10% da vida por tiro
 const SHIELD_DAMAGE = 0.01;   // 1% com o escudo levantado
 
@@ -88,6 +90,7 @@ export class PlayerHUD {
         if (this.over || this.invincible) return;
         this.hp = Math.max(0, this.hp - (this.shieldActive() ? SHIELD_DAMAGE : HIT_DAMAGE));
         this.hits++;
+        sons.play('dano');
         this._flash();
         this._render();
         if (this.hp <= 0) this._die();

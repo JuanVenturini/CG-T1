@@ -21,6 +21,7 @@ import { TorchSystem } from './tochas.js';
 import { PlayerHUD } from './hud.js';
 import { ShieldSystem } from './escudo.js';
 import { materialTabuas } from './texturas.js';
+import { sons } from './sons.js';
 
 
 let scene, renderer;
@@ -61,6 +62,10 @@ const ambiente = new Ambiente(scene);
 ambiente.buildCastle();
 
 const cameraControl = new CameraController(renderer, scene);
+
+// Sons: carregados junto com o resto (loading screen); a música começa no clique do START
+sons.init(cameraControl.camera);
+onStart(() => sons.startMusic());
 const shootingSystem = new ShootingSystem(scene, cameraControl);
 const collisionSystem = new CollisionSystem(scene, cameraControl);
 
@@ -107,6 +112,7 @@ window.addEventListener('resize', () => onWindowResize(cameraControl.camera, ren
 
 window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyK' && !e.repeat) keySystem.toggleAllKeys(portal.placedCount);
+    if (e.code === 'KeyQ' && !e.repeat) sons.toggleMusic();   // liga/desliga a música de fundo
 });
 
 // Cria a mira (crosshair) fixa no centro da tela

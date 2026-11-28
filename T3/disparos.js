@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Besta } from './besta.js';
+import { sons } from './sons.js';
 
 const SHOT_SPEED = 50;        // unidades por segundo
 const MAX_DISTANCE = 100;     // distância máxima antes do dardo desaparecer sozinho
@@ -107,6 +108,7 @@ export class ShootingSystem {
         });
 
         this.besta.onFired(); // troca para a besta vazia e inicia a recarga
+        sons.play('disparo');
     }
 
     // Dardo que acertou cenário: fica cravado um tempo, com a ponta dentro da superfície
@@ -171,4 +173,4 @@ export class ShootingSystem {
             }
         }
     }
-}   
+}

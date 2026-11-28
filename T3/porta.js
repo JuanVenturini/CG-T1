@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { lambert } from './materiais.js';
 import { materialPortao } from './texturas.js';
+import { sons } from './sons.js';   // T3: som da porta abrindo
 
 
 // Porta com animação ao aproximar do jogador. Suporta dois mecanismos:
@@ -97,7 +98,9 @@ export class Door {
             maxLateralDistance = this.width / 2 + 2.0;
         }
 
+        const wasOpen = this.isOpen;
         this.isOpen = frontDistance < maxFrontDistance && lateralDistance < maxLateralDistance;
+        if (!wasOpen && this.isOpen) sons.play('porta');   // T3: toca quando começa a abrir
 
         if (this.mechanism === 'hinge') {
             this._updateHinge(clampedDelta, localPlayer);

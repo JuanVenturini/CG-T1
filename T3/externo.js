@@ -4,6 +4,7 @@ import { lambert } from './materiais.js';
 import { buildArchWall } from './csgUtils.js';
 import { escalarUVBox, materialGrama, materialTerra } from './texturas.js';
 import { createWater } from './agua.js';
+import { AGUA } from './mundo.js';
 
 // Parte externa (inspirada no acesso de Bodiam do enunciado):
 //   - plano base = ÁGUA com shader (y = WATER_Y), mais baixo que tudo;
@@ -11,7 +12,7 @@ import { createWater } from './agua.js';
 //   - acesso = pista de areia no meio de duas faixas de grama, saindo do portão (norte, -Z)
 //     e terminando em uma ilha octogonal;
 //   - areia e grama têm alturas diferentes (0.08 e 0.15) para evitar z-fighting.
-export const WATER_Y = -10;
+export const WATER_Y = -2;
 
 // Fixa a matriz local do mesh (o CSGMesh lê mesh.matrix)
 function updateObject(mesh) {
@@ -25,6 +26,7 @@ function placed(geometry, x, y, z) {
     updateObject(m);
     return m;
 }
+
 
 export function buildExterior(scene, pegada = {minX: -40, maxX: 40, minZ: -40, maxZ: 40}) {
     const stoneMat = lambert('#8c8372');   // borda de pedra (laterais do acesso)
@@ -41,7 +43,7 @@ export function buildExterior(scene, pegada = {minX: -40, maxX: 40, minZ: -40, m
     const midZ = (FRONT_Z + END_Z) / 2;
 
     // --- Água: plano base, bem mais baixo que o castelo (shader do repositório, ver agua.js) ---
-    scene.add(createWater({ y: WATER_Y, z: -40, size: 400 }));
+   // scene.add(createWater({ y: WATER_Y, z: -40, size: 400 }));
 
     const baseH = -WATER_Y;
     let castleBase;
@@ -115,4 +117,9 @@ export function buildExterior(scene, pegada = {minX: -40, maxX: 40, minZ: -40, m
 
     // 
     scene.add(buildArchWall(lambert('gray')));   // arenito, como na foto
+
+
+
+    // Teste:
+    scene.add(createWater({ y: AGUA.y, z: AGUA.z, size: AGUA.tamanho }));  // 260
 }

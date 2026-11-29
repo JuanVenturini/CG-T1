@@ -14,7 +14,7 @@ import { LightingSystem } from './iluminacao.js';
 import { KeySystem } from './chaves.js';
 import { EnemySystem } from './inimigos.js';
 import { PortalSystem } from './portal.js';
-
+import { MundoExterno } from './mundo.js';
 import { SkySystem } from './ceu.js';
 import { updateWater } from './agua.js';
 import { TorchSystem } from './tochas.js';
@@ -22,12 +22,22 @@ import { PlayerHUD } from './hud.js';
 import { ShieldSystem } from './escudo.js';
 import { materialTabuas } from './texturas.js';
 import { sons } from './sons.js';
-
+import { GLTFLoader } from '../build/jsm/loaders/GLTFLoader.js';  // use o mesmo import do inimigos.js
 
 let scene, renderer;
 
 scene = new THREE.Scene();
 renderer = initRenderer();
+
+
+
+// Mapa Externo: 
+const mundo = new MundoExterno({
+  loader: new GLTFLoader(),
+  arquivoArvores: 'assets/arvores/arvores.glb',
+});
+
+
 
 // Iluminação dia/noite (tecla H) + sombras. Substitui a luz padrão do T1.          
 const lighting = new LightingSystem(scene, renderer);
@@ -68,6 +78,8 @@ sons.init(cameraControl.camera);
 onStart(() => sons.startMusic());
 const shootingSystem = new ShootingSystem(scene, cameraControl);
 const collisionSystem = new CollisionSystem(scene, cameraControl);
+collisionSystem.mundo = mundo; 
+
 
 // Escudo (botão direito): a besta desce junto, o tiro é bloqueado e o dano cai para 1%
 const shield = new ShieldSystem(cameraControl.camera, { besta: shootingSystem.besta, material: materialTabuas() });
@@ -104,6 +116,7 @@ const doors = [
 // Tudo que já está na cena passa a emitir e receber sombra.
 // (Objetos criados depois, como inimigos e ponte, devem chamar lighting.enableShadows)
 lighting.enableShadows(scene);
+scene.add(await mundo.carregar());
 const sky = new SkySystem(scene, lighting, cameraControl.camera); // depois do enableShadows
 
 
@@ -174,10 +187,12 @@ function render() {
     lighting.update(clampedDelta);          // Transição suave dia <-> noite
     sky.update(clampedDelta);
     updateWater(clampedDelta, lighting);
+    mundo.update(cameraControl.camera);
     enemySystem.update(clampedDelta);
     keySystem.update(clampedDelta);
     portal.update(clampedDelta);
     torches.update(clampedDelta);
+
 
     // Atualiza o estado de abertura de cada porta com base na posição da câmera
     doors.forEach(door => door.update(clampedDelta, cameraControl.camera.position));

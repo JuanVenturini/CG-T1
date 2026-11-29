@@ -72,6 +72,7 @@ export class CollisionSystem {
         this.verticalVelocity = 0;
         this.isFalling = false;
         this.isJumping = false;
+        this.mundo = null;   // MundoExterno (terreno e troncos), definido no main.js
     }
 
     update(delta) {
@@ -151,6 +152,16 @@ export class CollisionSystem {
         }
 
         camera.position.add(move);
+        
+        if(this.mundo) {
+            const p = camera.position;
+            const [cx, cz] = this.mundo.corrigirPosicao(p.x, p.z, PLAYER_RADIUS)
+            move = move.clone();
+            move.x += cx - p.x;
+            move.z += cz - p.z;
+            p.x = cx;
+            p.z = cz;   
+        }
         return move;
     }
 
@@ -427,7 +438,10 @@ export class CollisionSystem {
             return worldNormal.y > 0.5 && hit.point.y <= maxY;
         });
 
-        return floor ? floor.point.y : null;
+        let y = floor ? floor.point.y : null;
+        const ty = this.mundo ? this.mundo.alturaTerrenoEm(origin.x, origin.z) : null;
+        if (ty !== null && (y === null || ty > y)) y = ty;
+        return y;
     }
 
     _updateJump(delta) {
@@ -450,6 +464,16 @@ export class CollisionSystem {
             const floorY = this._findFloorY(previousFeetY + LANDING_TOLERANCE);
             if (floorY !== null && this.currentGroundY <= floorY) {
                 this.currentGroundY = floorY;
+                this.isJumping = false;
+                this._land();
+            }
+        }
+
+        // Terreno do mundo externo: não afunda no morro durante o pulo
+        if (this.mundo) {
+            const ty = this.mundo.alturaTerrenoEm(camera.position.x, camera.position.z);
+            if (ty !== null && this.currentGroundY < ty) {
+                this.currentGroundY = ty;
                 this.isJumping = false;
                 this._land();
             }
@@ -517,7 +541,9 @@ export class CollisionSystem {
                 return true;
             });
 
-        if (hits.length === 0) return;
+                // Terreno do mundo externo (altura calculada, sem raycast)
+        const terrenoY = this.mundo ? this.mundo.alturaTerrenoEm(camera.position.x, camera.position.z) : null;
+        if (hits.length === 0 && terrenoY === null) return;
 
         // Filtra acertos: só aceita superfícies onde a normal aponte para cima (chão/degrau)
         const validHit = hits.find(hit => {
@@ -529,10 +555,10 @@ export class CollisionSystem {
             return isHorizontalSurface && (heightDiff <= MAX_STEP_UP);
         });
 
-        if (!validHit) return;
+        if (!validHit && terrenoY === null) return;
 
-        
-        const groundY = validHit.point.y;
+        let groundY = validHit ? validHit.point.y : terrenoY;
+        if (terrenoY !== null && terrenoY > groundY) groundY = terrenoY;
         const diff = groundY - this.currentGroundY;
 
         // Subindo um degrau

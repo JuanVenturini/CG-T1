@@ -24,14 +24,15 @@ export class MundoExterno {
    * @param {string} o.arquivoArvores    ex.: 'assets/arvores.glb'
    * @param {number} [o.zFimIlha=-83.6]  z onde termina o caminho de areia da ilha (começo da ponte)
    * @param {number} [o.alturaArvore=18] altura da maior das 3 árvores (as torres do castelo têm 20)
-   * @param {number} [o.quantidadeArvores=600]
+   * @param {number} [o.quantidadeArvores=380]  (cada árvore tem 3 níveis de detalhe: perto / médio / longe)
    * @param {number} [o.metrosPorTileCaminho=2]  se a areia do caminho ficar grande/pequena, mude aqui
    * @param {number} [o.metrosPorTileGrama=8]
    */
   constructor(o) {
     this.o = Object.assign({
       agua: AGUA, anelLargura: 6, larguraEntrada: 8, larguraPonte: 4.4, alturaChao: 0,
-      zFimIlha: -83.6, alturaArvore: 18, quantidadeArvores: 600, distanciaMaxArvores: 420,
+      zFimIlha: -83.6, alturaArvore: 18, quantidadeArvores: 380, distanciaMaxArvores: 380,
+      lodDist1: 80, lodDist2: 170,   // distâncias (unid.) em que a árvore troca para o modelo médio / simples
       seed: 11, raioCantoAnel: 28, metrosPorTileCaminho: 2, metrosPorTileGrama: 8,
     }, o);
     const ag = this.o.agua;
@@ -225,21 +226,34 @@ export class MundoExterno {
   }
 
   // ---------------------------------------------------------------- árvores
+  // O arquivo tem, para cada árvore (A, B, C), 3 níveis de detalhe:
+  //   arvore_X       (perto)  ~4 a 8 mil triângulos
+  //   arvore_X_lod1  (médio)  ~2 a 4 mil
+  //   arvore_X_lod2  (longe)  ~500 a 800
+  // A cada frame, update() decide quais árvores estão na tela e com que nível de detalhe
+  // (por distância) e preenche só 3 tipos x 3 níveis de InstancedMesh (poucas chamadas de desenho).
   async _criarArvores() {
     const gltf = await this.o.loader.loadAsync(this.o.arquivoArvores);
     const nomes = ['arvore_A', 'arvore_B', 'arvore_C'];
-    const tipos = nomes.map((nome) => {
-      const raiz = gltf.scene.getObjectByName(nome);
+    const materiais = new Map(); // um material por (árvore, parte), compartilhado entre os níveis
+    const tipos = nomes.map((nome, t) => [nome, nome + '_lod1', nome + '_lod2'].map((grupo) => {
+      const raiz = gltf.scene.getObjectByName(grupo);
       const partes = [];
-      raiz.traverse((m) => {
-        if (!m.isMesh) return;
-        const src = m.material;
-        const mat = new THREE.MeshLambertMaterial({ map: src.map, side: THREE.DoubleSide });
-        if (src.alphaTest > 0 || src.alphaMode === 'MASK' || /leaf|branch/i.test(src.name)) mat.alphaTest = src.alphaTest || 0.45;
-        partes.push({ geometry: m.geometry, material: mat });
+      if (!raiz) return partes;
+      raiz.traverse((mesh) => {
+        if (!mesh.isMesh) return;
+        const parte = (mesh.name.match(/(bark|leaf|branch)$/) || [])[1] || 'leaf';
+        const chave = t + '_' + parte;
+        if (!materiais.has(chave)) {
+          const src = mesh.material;
+          const mat = new THREE.MeshLambertMaterial({ map: src.map, side: THREE.DoubleSide });
+          if (parte !== 'bark') mat.alphaTest = src.alphaTest || (parte === 'leaf' ? 0.4 : 0.5);
+          materiais.set(chave, mat);
+        }
+        partes.push({ geometry: mesh.geometry, material: materiais.get(chave) });
       });
       return partes;
-    });
+    }));
 
     this.arvores = posicionarArvores({
       terreno: this.terreno, quantidade: this.o.quantidadeArvores, seed: this.o.seed + 1,
@@ -247,49 +261,33 @@ export class MundoExterno {
       entrada: this.entradaPts, larguraEntrada: this.o.larguraEntrada,
     });
 
-    // chunks espaciais (culling por pedaço e por distância)
-    const tam = this.celula / 2;
-    const grupos = new Map();
+    // Matriz de cada árvore + esfera que a envolve (para o culling por árvore)
+    const dummy = new THREE.Object3D();
+    const H = this.o.alturaArvore;
+    const contagem = [0, 0, 0];
     for (const a of this.arvores) {
-      const k = `${Math.floor((a.x - this.centro[0] + this.limite) / tam)}_${Math.floor((a.z - this.centro[1] + this.limite) / tam)}_${a.tipo}`;
-      if (!grupos.has(k)) grupos.set(k, []);
-      grupos.get(k).push(a);
+      dummy.position.set(a.x, a.y - 0.2, a.z);
+      dummy.rotation.set(0, a.rot, 0);
+      dummy.scale.setScalar(H * a.escala);
+      dummy.updateMatrix();
+      a.m = Float32Array.from(dummy.matrix.elements);
+      a.r = H * a.escala * 0.75;          // raio da esfera que envolve a árvore
+      a.cy = a.y + H * a.escala * 0.5;    // centro da esfera
+      contagem[a.tipo]++;
     }
 
-    const dummy = new THREE.Object3D();
-    const cor = new THREE.Color();
-    const H = this.o.alturaArvore;
-    const alturasRel = [0.867, 1.0, 0.803]; // alturas relativas de A, B, C no arquivo
-    for (const lista of grupos.values()) {
-      const tipo = lista[0].tipo;
-      const chunk = new THREE.Group();
-      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-      for (const a of lista) {
-        minX = Math.min(minX, a.x); maxX = Math.max(maxX, a.x);
-        minZ = Math.min(minZ, a.z); maxZ = Math.max(maxZ, a.z);
-      }
-      for (const parte of tipos[tipo]) {
-        const im = new THREE.InstancedMesh(parte.geometry, parte.material, lista.length);
-        im.frustumCulled = false; // culling feito por chunk em update()
-        im.raycast = () => {};    // troncos colidem por círculos (corrigirPosicao), não por raycast
-        lista.forEach((a, i) => {
-          dummy.position.set(a.x, a.y - 0.2, a.z);
-          dummy.rotation.set(0, a.rot, 0);
-          dummy.scale.setScalar(H * a.escala);
-          dummy.updateMatrix();
-          im.setMatrixAt(i, dummy.matrix);
-          cor.setScalar(a.tint);
-          im.setColorAt(i, cor);
-        });
-        im.instanceMatrix.needsUpdate = true;
-        if (im.instanceColor) im.instanceColor.needsUpdate = true;
-        chunk.add(im);
-      }
-      const raio = Math.hypot(maxX - minX, maxZ - minZ) / 2 + H * 1.6 + 25;
-      chunk.userData.esfera = new THREE.Sphere(new THREE.Vector3((minX + maxX) / 2, 10, (minZ + maxZ) / 2), raio);
-      this.group.add(chunk);
-      this._chunks.push(chunk);
-    }
+    // 3 tipos x 3 níveis x (casca, folhas, galhos): InstancedMesh com capacidade para todas as árvores do tipo
+    const branco = new THREE.Color(1, 1, 1);
+    this._inst = tipos.map((niveis, t) => niveis.map((partes) => partes.map((parte) => {
+      const im = new THREE.InstancedMesh(parte.geometry, parte.material, Math.max(1, contagem[t]));
+      im.count = 0;
+      im.frustumCulled = false;   // o culling é feito árvore por árvore em update()
+      im.raycast = () => {};      // troncos colidem por círculos (corrigirPosicao), não por raycast
+      im.setColorAt(0, branco);   // cria o buffer de cores
+      this.group.add(im);
+      return im;
+    })));
+    this._cnt = [0, 1, 2].map(() => [0, 0, 0]);
 
     // colisores simples dos troncos (círculos no plano XZ)
     this.colisores = this.arvores.map((a) => ({ x: a.x, z: a.z, raio: H * a.escala * 0.035 }));
@@ -300,6 +298,20 @@ export class MundoExterno {
       if (!this._gradeTroncos.has(k)) this._gradeTroncos.set(k, []);
       this._gradeTroncos.get(k).push(c);
     }
+    this._congelar();
+  }
+
+  // Tudo no mundo externo é estático: congela as matrizes (o three deixa de recalculá-las
+  // todo frame) e trava as sombras (nem o enableShadows do LightingSystem consegue ligá-las).
+  _congelar() {
+    this.group.updateMatrixWorld(true);
+    this.group.traverse((o) => {
+      o.matrixAutoUpdate = false;
+      if (o.isMesh) {
+        Object.defineProperty(o, 'castShadow', { get: () => false, set: () => {} });
+        Object.defineProperty(o, 'receiveShadow', { get: () => false, set: () => {} });
+      }
+    });
   }
 
   /**
@@ -339,17 +351,47 @@ export class MundoExterno {
     return [x, z];
   }
 
-  /** Chame todo frame: esconde pedaços de floresta fora da tela ou distantes. */
+  /**
+   * Chame todo frame. Para cada árvore: fora da tela ou longe demais -> não desenha;
+   * senão escolhe o nível de detalhe pela distância (perto / médio / longe).
+   * Custo: ~400 árvores por frame, desprezível, e reduz muito os triângulos desenhados.
+   */
   update(camera) {
-    if (!this._chunks.length) return;
+    if (!this._inst) return;
     camera.updateMatrixWorld();
     this._m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this._frustum.setFromProjectionMatrix(this._m4);
     const cp = camera.position;
-    const max = this.o.distanciaMaxArvores;
-    for (const c of this._chunks) {
-      const s = c.userData.esfera;
-      c.visible = cp.distanceTo(s.center) - s.radius < max && this._frustum.intersectsSphere(s);
+    const { distanciaMaxArvores: max, lodDist1, lodDist2 } = this.o;
+    const cnt = this._cnt;
+    for (let t = 0; t < 3; t++) { cnt[t][0] = 0; cnt[t][1] = 0; cnt[t][2] = 0; }
+    const esf = this._esfera || (this._esfera = new THREE.Sphere());
+
+    for (const a of this.arvores) {
+      const dx = a.x - cp.x, dy = a.cy - cp.y, dz = a.z - cp.z;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      const lim = max + a.r;
+      if (d2 > lim * lim) continue;
+      esf.center.set(a.x, a.cy, a.z);
+      esf.radius = a.r;
+      if (!this._frustum.intersectsSphere(esf)) continue;
+      const d = Math.sqrt(d2);
+      const lod = d < lodDist1 ? 0 : d < lodDist2 ? 1 : 2;
+      const k = cnt[a.tipo][lod]++;
+      for (const im of this._inst[a.tipo][lod]) {
+        im.instanceMatrix.array.set(a.m, k * 16);
+        const c = im.instanceColor.array;
+        c[k * 3] = c[k * 3 + 1] = c[k * 3 + 2] = a.tint;
+      }
+    }
+    for (let t = 0; t < 3; t++) {
+      for (let l = 0; l < 3; l++) {
+        for (const im of this._inst[t][l]) {
+          im.count = cnt[t][l];
+          im.instanceMatrix.needsUpdate = true;
+          im.instanceColor.needsUpdate = true;
+        }
+      }
     }
   }
 

@@ -200,15 +200,19 @@ export class Terreno {
 
 // ---------- árvores ----------
 /**
- * Gera posições de árvores: muitas ao longo dos caminhos (dos dois lados) e algumas
- * em manchas de floresta, sem invadir o caminho nem a área interna (água/castelo).
+ * Gera posições de árvores espalhadas pelo mapa todo:
+ *  - uma parte (fracCaminho) junto dos caminhos, dos dois lados;
+ *  - o resto em manchas de floresta espalhadas pelas 8 células.
+ * Duas regras evitam aglomeração: distância mínima entre troncos (distMin) e um
+ * limite de árvores por quadrado de 30x30 (maxPorCelula).
  * Retorna [{x,z,y,rot,escala,tipo,tint}]
  */
 export function posicionarArvores(o) {
   const {
-    terreno, quantidade = 320, seed = 3, tipos = 3,
+    terreno, quantidade = 380, seed = 3, tipos = 3,
     anelMetade, anelLargura, entrada, larguraEntrada = 8,
-    distMin = 7,
+    distMin = 9, fracCaminho = 0.25, alcanceCaminho = 30,
+    maxPorCelula = 3, tamCelula = 30,
   } = o;
   const rnd = mulberry32(seed);
   const limite = terreno.limite;
@@ -216,7 +220,9 @@ export function posicionarArvores(o) {
   const dentroAnel = anelMetade + anelLargura / 2 + 3;
   const margemMapa = terreno.bordaLargura * 0.15;
   const grade = new Map();
+  const contagem = new Map();
   const chave = (x, z) => Math.floor(x / distMin) + ',' + Math.floor(z / distMin);
+  const chaveCel = (x, z) => Math.floor(x / tamCelula) + ',' + Math.floor(z / tamCelula);
   const livre = (x, z) => {
     const ix = Math.floor(x / distMin), iz = Math.floor(z / distMin);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
@@ -224,7 +230,7 @@ export function posicionarArvores(o) {
       if (!lista) continue;
       for (const p of lista) if ((p[0] - x) ** 2 + (p[1] - z) ** 2 < distMin * distMin) return false;
     }
-    return true;
+    return (contagem.get(chaveCel(x, z)) || 0) < maxPorCelula;
   };
   const valido = (x, z) => {
     const c = terreno.cheb(x, z);
@@ -235,12 +241,12 @@ export function posicionarArvores(o) {
   };
   const out = [];
   let tentativas = 0;
-  const maxTent = quantidade * 80;
+  const maxTent = quantidade * 120;
   while (out.length < quantidade && tentativas++ < maxTent) {
     let x, z;
-    if (rnd() < 0.6) {
-      // junto de um caminho (entrada ou anel), dos dois lados, mais denso perto da borda do caminho
-      const usaAnel = !entrada || rnd() < 0.35;
+    if (rnd() < fracCaminho) {
+      // junto de um caminho (entrada ou anel), dos dois lados
+      const usaAnel = !entrada || rnd() < 0.5;
       const pts = usaAnel ? anelPts : entrada;
       const i = Math.floor(rnd() * pts.length);
       const a = pts[i], b = pts[(i + 1) % pts.length];
@@ -249,13 +255,14 @@ export function posicionarArvores(o) {
       tx /= l; tz /= l;
       const lado = rnd() < 0.5 ? -1 : 1;
       const larg = usaAnel ? anelLargura : larguraEntrada;
-      const off = larg / 2 + 4 + Math.pow(rnd(), 1.6) * 38;
+      const off = larg / 2 + 5 + rnd() * alcanceCaminho;
       x = a[0] - tz * off * lado + (rnd() - 0.5) * 4;
       z = a[1] + tx * off * lado + (rnd() - 0.5) * 4;
     } else {
+      // espalhadas pelo mapa todo, mais densas nas manchas de floresta
       x = terreno.cx + (rnd() * 2 - 1) * limite;
       z = terreno.cz + (rnd() * 2 - 1) * limite;
-      if (fbm(x / 60, z / 60, terreno.seed + 5, 2) < 0.52) continue; // só em manchas de floresta
+      if (fbm(x / 80, z / 80, terreno.seed + 5, 2) < 0.40) continue;
     }
     if (!valido(x, z)) continue;
     const tipo = Math.floor(rnd() * tipos);
@@ -266,6 +273,8 @@ export function posicionarArvores(o) {
     const k = chave(x, z);
     if (!grade.has(k)) grade.set(k, []);
     grade.get(k).push([x, z]);
+    const kc = chaveCel(x, z);
+    contagem.set(kc, (contagem.get(kc) || 0) + 1);
   }
   return out;
 }

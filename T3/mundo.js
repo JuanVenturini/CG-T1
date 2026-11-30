@@ -32,7 +32,7 @@ export class MundoExterno {
     this.o = Object.assign({
       agua: AGUA, anelLargura: 6, larguraEntrada: 8, larguraPonte: 4.4, alturaChao: 0,
       zFimIlha: -83.6, alturaArvore: 18, quantidadeArvores: 300, distanciaMaxArvores: 300,
-      lodDist1: 45, lodDist2: 110,   // distâncias (unid.) em que a árvore troca para o modelo médio / simples
+      lodDist1: 90, lodDist2: 130,   // distâncias (unid.) em que a árvore troca para o modelo médio / simples
       luzArvores: 'lambert',         // 'lambert' (reage a todas as luzes) | 'hibrido' (só as de perto) | 'basico' (sem luzes, bem mais rápido)
       arvoresNoReflexo: false,       // true = árvores também aparecem refletidas na água (custa o dobro de árvores)
       seed: 11, raioCantoAnel: 28, metrosPorTileCaminho: 2, metrosPorTileGrama: 8,

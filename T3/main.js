@@ -35,6 +35,7 @@ renderer = initRenderer();
 const mundo = new MundoExterno({
   loader: new GLTFLoader(),
   arquivoArvores: 'assets/arvores/arvores.glb',
+  luzArvores: 'basico',        // teste: árvores sem cálculo de luz
 });
 
 
@@ -189,7 +190,7 @@ function render() {
     lighting.update(clampedDelta);          // Transição suave dia <-> noite
     sky.update(clampedDelta);
     updateWater(clampedDelta, lighting);
-    mundo.update(cameraControl.camera);
+    mundo.update(cameraControl.camera, lighting.nightFactor);
     enemySystem.update(clampedDelta);
     keySystem.update(clampedDelta);
     portal.update(clampedDelta);

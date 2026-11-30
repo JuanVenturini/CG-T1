@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CSG } from '../libs/other/CSGMesh.js';
 import { lambert } from './materiais.js';
 import { buildArchWall } from './csgUtils.js';
-import { escalarUVBox, materialGrama, materialTerra } from './texturas.js';
+import { escalarUVBox, materialGrama, materialTerra, materialArenito, aplicarUVMundo } from './texturas.js';
 import { createWater } from './agua.js';
 import { AGUA } from './mundo.js';
 
@@ -115,8 +115,12 @@ export function buildExterior(scene, pegada = {minX: -40, maxX: 40, minZ: -40, m
     sandIsland.position.set(0, SAND_TOP / 2, END_Z - sandIslandLen / 2);
     scene.add(sandIsland);
 
-    // 
-    scene.add(buildArchWall(lambert('gray')));   // arenito, como na foto
+    //  archWall
+    const ruina = buildArchWall(materialArenito());
+    scene.add(ruina);
+    scene.updateMatrixWorld(true);
+    ruina.traverse((o) => { if (o.isMesh) aplicarUVMundo(o, 4); });
+    
 
 
 

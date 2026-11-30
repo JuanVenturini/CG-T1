@@ -24,15 +24,17 @@ export class MundoExterno {
    * @param {string} o.arquivoArvores    ex.: 'assets/arvores.glb'
    * @param {number} [o.zFimIlha=-83.6]  z onde termina o caminho de areia da ilha (começo da ponte)
    * @param {number} [o.alturaArvore=18] altura da maior das 3 árvores (as torres do castelo têm 20)
-   * @param {number} [o.quantidadeArvores=380]  (cada árvore tem 3 níveis de detalhe: perto / médio / longe)
+   * @param {number} [o.quantidadeArvores=300]  (cada árvore tem 3 níveis de detalhe: perto / médio / longe)
    * @param {number} [o.metrosPorTileCaminho=2]  se a areia do caminho ficar grande/pequena, mude aqui
    * @param {number} [o.metrosPorTileGrama=8]
    */
   constructor(o) {
     this.o = Object.assign({
       agua: AGUA, anelLargura: 6, larguraEntrada: 8, larguraPonte: 4.4, alturaChao: 0,
-      zFimIlha: -83.6, alturaArvore: 18, quantidadeArvores: 380, distanciaMaxArvores: 380,
-      lodDist1: 80, lodDist2: 170,   // distâncias (unid.) em que a árvore troca para o modelo médio / simples
+      zFimIlha: -83.6, alturaArvore: 18, quantidadeArvores: 300, distanciaMaxArvores: 300,
+      lodDist1: 45, lodDist2: 110,   // distâncias (unid.) em que a árvore troca para o modelo médio / simples
+      luzArvores: 'lambert',         // 'lambert' (reage a todas as luzes) | 'hibrido' (só as de perto) | 'basico' (sem luzes, bem mais rápido)
+      arvoresNoReflexo: false,       // true = árvores também aparecem refletidas na água (custa o dobro de árvores)
       seed: 11, raioCantoAnel: 28, metrosPorTileCaminho: 2, metrosPorTileGrama: 8,
     }, o);
     const ag = this.o.agua;
@@ -63,6 +65,8 @@ export class MundoExterno {
     this.arvores = [];
     this.colisores = [];
     this._chunks = [];
+    this._matsBasicos = [];   // materiais sem luz das árvores (escurecem sozinhos à noite)
+    this._noiteAplicada = -1;
     this._frustum = new THREE.Frustum();
     this._m4 = new THREE.Matrix4();
   }
@@ -82,7 +86,7 @@ export class MundoExterno {
   _criarPlanoBase() {
     const [cx, cz] = this.centro;
     const L = this.limite;
-    const passo = 5;
+    const passo = 6;   // lado de cada quadradinho da malha do terreno (maior = menos triângulos)
     const n = Math.round((2 * L) / passo);
     const q = (2 * L) / n;
     const nv = n + 1;
@@ -227,26 +231,32 @@ export class MundoExterno {
 
   // ---------------------------------------------------------------- árvores
   // O arquivo tem, para cada árvore (A, B, C), 3 níveis de detalhe:
-  //   arvore_X       (perto)  ~4 a 8 mil triângulos
-  //   arvore_X_lod1  (médio)  ~2 a 4 mil
-  //   arvore_X_lod2  (longe)  ~500 a 800
+  //   arvore_X       (perto)  ~1,6 a 3 mil triângulos
+  //   arvore_X_lod1  (médio)  ~550 a 950
+  //   arvore_X_lod2  (longe)  ~280 a 440
   // A cada frame, update() decide quais árvores estão na tela e com que nível de detalhe
   // (por distância) e preenche só 3 tipos x 3 níveis de InstancedMesh (poucas chamadas de desenho).
   async _criarArvores() {
     const gltf = await this.o.loader.loadAsync(this.o.arquivoArvores);
     const nomes = ['arvore_A', 'arvore_B', 'arvore_C'];
     const materiais = new Map(); // um material por (árvore, parte), compartilhado entre os níveis
-    const tipos = nomes.map((nome, t) => [nome, nome + '_lod1', nome + '_lod2'].map((grupo) => {
+    const modo = this.o.luzArvores;
+    const tipos = nomes.map((nome, t) => [nome, nome + '_lod1', nome + '_lod2'].map((grupo, nivel) => {
       const raiz = gltf.scene.getObjectByName(grupo);
       const partes = [];
       if (!raiz) return partes;
       raiz.traverse((mesh) => {
         if (!mesh.isMesh) return;
         const parte = (mesh.name.match(/(bark|leaf|branch)$/) || [])[1] || 'leaf';
-        const chave = t + '_' + parte;
+        // 'basico' = sem cálculo de luz (rápido); 'hibrido' = Lambert só no nível perto
+        const basico = modo === 'basico' || (modo === 'hibrido' && nivel > 0);
+        const chave = t + '_' + parte + (basico ? '_b' : '_l');
         if (!materiais.has(chave)) {
           const src = mesh.material;
-          const mat = new THREE.MeshLambertMaterial({ map: src.map, side: THREE.DoubleSide });
+          const mat = basico
+            ? new THREE.MeshBasicMaterial({ map: src.map, side: THREE.DoubleSide })
+            : new THREE.MeshLambertMaterial({ map: src.map, side: THREE.DoubleSide });
+          if (basico) this._matsBasicos.push(mat);
           if (parte !== 'bark') mat.alphaTest = src.alphaTest || (parte === 'leaf' ? 0.4 : 0.5);
           materiais.set(chave, mat);
         }
@@ -288,6 +298,22 @@ export class MundoExterno {
       return im;
     })));
     this._cnt = [0, 1, 2].map(() => [0, 0, 0]);
+    // triângulos de uma árvore em cada nível (para as estatísticas)
+    const tris = (g) => (g.index ? g.index.count : (g.attributes.position ? g.attributes.position.count : 0)) / 3;
+    this._triLod = tipos.map((niveis) => niveis.map((partes) => partes.reduce((s, p) => s + tris(p.geometry), 0)));
+    this.estatisticas = { arvores: [0, 0, 0], triangulos: 0 };
+
+    // O reflexo da água desenha a cena de novo com OUTRA câmera: por padrão as árvores ficam de fora dessa passada
+    if (!this.o.arvoresNoReflexo) {
+      for (const niveis of this._inst) for (const partes of niveis) for (const im of partes) {
+        im.onBeforeRender = (renderer, scene, camera) => {
+          if (this._camera && camera !== this._camera) { im.userData.contagem = im.count; im.count = 0; }
+        };
+        im.onAfterRender = () => {
+          if (im.userData.contagem !== undefined) { im.count = im.userData.contagem; im.userData.contagem = undefined; }
+        };
+      }
+    }
 
     // colisores simples dos troncos (círculos no plano XZ)
     this.colisores = this.arvores.map((a) => ({ x: a.x, z: a.z, raio: H * a.escala * 0.035 }));
@@ -352,12 +378,20 @@ export class MundoExterno {
   }
 
   /**
-   * Chame todo frame. Para cada árvore: fora da tela ou longe demais -> não desenha;
+   * Chame todo frame: mundo.update(camera, lighting.nightFactor). Para cada árvore: fora da tela ou longe demais -> não desenha;
    * senão escolhe o nível de detalhe pela distância (perto / médio / longe).
    * Custo: ~400 árvores por frame, desprezível, e reduz muito os triângulos desenhados.
    */
-  update(camera) {
+  update(camera, nightFactor = 0) {
     if (!this._inst) return;
+    this._camera = camera;
+    // materiais sem luz: escurecem com a noite (passe lighting.nightFactor; 0 = dia, 1 = noite)
+    if (this._matsBasicos.length && nightFactor !== this._noiteAplicada) {
+      const f = Math.min(1, Math.max(0, nightFactor));
+      const r = 0.92 + (0.16 - 0.92) * f, g = 0.92 + (0.2 - 0.92) * f, b = 0.92 + (0.32 - 0.92) * f;
+      for (const mat of this._matsBasicos) mat.color.setRGB(r, g, b);
+      this._noiteAplicada = nightFactor;
+    }
     camera.updateMatrixWorld();
     this._m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this._frustum.setFromProjectionMatrix(this._m4);
@@ -384,8 +418,12 @@ export class MundoExterno {
         c[k * 3] = c[k * 3 + 1] = c[k * 3 + 2] = a.tint;
       }
     }
+    const porLod = [0, 0, 0];
+    let tri = 0;
     for (let t = 0; t < 3; t++) {
       for (let l = 0; l < 3; l++) {
+        porLod[l] += cnt[t][l];
+        tri += cnt[t][l] * this._triLod[t][l];
         for (const im of this._inst[t][l]) {
           im.count = cnt[t][l];
           im.instanceMatrix.needsUpdate = true;
@@ -393,6 +431,8 @@ export class MundoExterno {
         }
       }
     }
+    this.estatisticas.arvores = porLod;   // árvores desenhadas: [perto, médio, longe]
+    this.estatisticas.triangulos = tri;   // triângulos de árvores neste frame (uma passada)
   }
 
   /** Retângulo do mundo (para impedir o jogador de sair do mapa). */

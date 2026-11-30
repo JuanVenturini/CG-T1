@@ -128,6 +128,8 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyQ' && !e.repeat) sons.toggleMusic();   // liga/desliga a música de fundo
 });
 
+window.mundo = mundo;  // para debug no console: mundo.addTree(), mundo.removeTree(), etc.
+
 // Cria a mira (crosshair) fixa no centro da tela
 createCrosshair();
 

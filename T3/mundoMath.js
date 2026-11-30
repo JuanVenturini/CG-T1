@@ -211,7 +211,7 @@ export function posicionarArvores(o) {
   const {
     terreno, quantidade = 380, seed = 3, tipos = 3,
     anelMetade, anelLargura, entrada, larguraEntrada = 8,
-    distMin = 9, fracCaminho = 0.25, alcanceCaminho = 30,
+    distMin = 11, fracCaminho = 0.15, alcanceCaminho = 24,
     maxPorCelula = 3, tamCelula = 30,
   } = o;
   const rnd = mulberry32(seed);
@@ -239,6 +239,10 @@ export function posicionarArvores(o) {
     if (entrada && distPolilinha(x, z, entrada) < larguraEntrada / 2 + 3.5) return false;
     return livre(x, z);
   };
+  // limite por célula do 3x3: nenhuma das 8 células de fora pode ficar com muito mais árvores que as outras
+  const capCelula = Math.ceil((1.3 * quantidade) / 8);
+  const cont3x3 = new Map();
+  const celula3x3 = (x, z) => Math.floor((x - terreno.cx + limite) / terreno.celula) + ',' + Math.floor((z - terreno.cz + limite) / terreno.celula);
   const out = [];
   let tentativas = 0;
   const maxTent = quantidade * 120;
@@ -262,9 +266,11 @@ export function posicionarArvores(o) {
       // espalhadas pelo mapa todo, mais densas nas manchas de floresta
       x = terreno.cx + (rnd() * 2 - 1) * limite;
       z = terreno.cz + (rnd() * 2 - 1) * limite;
-      if (fbm(x / 80, z / 80, terreno.seed + 5, 2) < 0.40) continue;
+      if (fbm(x / 80, z / 80, terreno.seed + 5, 2) < 0.30) continue;
     }
     if (!valido(x, z)) continue;
+    const k3 = celula3x3(x, z);
+    if ((cont3x3.get(k3) || 0) >= capCelula) continue;
     const tipo = Math.floor(rnd() * tipos);
     out.push({
       x, z, y: terreno.getAlturaEm(x, z), rot: rnd() * Math.PI * 2,
@@ -275,6 +281,7 @@ export function posicionarArvores(o) {
     grade.get(k).push([x, z]);
     const kc = chaveCel(x, z);
     contagem.set(kc, (contagem.get(kc) || 0) + 1);
+    cont3x3.set(k3, (cont3x3.get(k3) || 0) + 1);
   }
   return out;
 }

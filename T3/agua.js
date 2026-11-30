@@ -30,8 +30,8 @@ export function createWater({ y = -2, z = -40, size = 400 } = {}) {
     );
 
     water = new Water(new THREE.PlaneGeometry(size, size), {
-        textureWidth: 512,          // resolução do reflexo (baixar para 256 se o FPS cair)
-        textureHeight: 512,
+        textureWidth: 256,          // resolução do reflexo (baixar para 256 se o FPS cair)
+        textureHeight: 256,
         waterNormals,
         sunDirection: new THREE.Vector3(0, 1, 0),
         sunColor: DAY.sun.getHex(),

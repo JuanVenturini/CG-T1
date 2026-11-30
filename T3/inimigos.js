@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../build/jsm/loaders/GLTFLoader.js';
 import { sons } from './sons.js';   // T3: sons dos inimigos
+import { EnemyProjectiles } from './projeteisInimigos.js';   // T3: projéteis dos inimigos
 
 // Inimigos do T2: 2 modelos importados (.glb), 2 instâncias de cada = 4 inimigos.
 //  - fantasma: flutua e morre com 3 disparos
@@ -17,6 +18,14 @@ const K = parseInt(THREE.REVISION, 10) >= 155 ? Math.PI : 1;
 
 const FADE_DURATION = 1.0;      // segundos do fade de opacidade ao morrer
 const ONLY_AT_NIGHT = true;     // inimigos só aparecem à noite (ver iluminacao.js). Use false para testar de dia.
+
+// T3: ataque dos inimigos
+const ATTACK_RANGE = 18;     // só atiram se o jogador estiver a menos que isso (horizontal)
+const MAX_DY = 6;            // e se não estiver muito acima/abaixo (ex.: jogador no chão, inimigo no muro)
+const TURN_SPEED = 2.5;      // rad/s: o inimigo VIRA com animação até ficar de frente para o jogador
+const FIRE_CONE = 0.25;      // só atira se estiver virado para o jogador (erro máximo em rad, ~14°)
+const AIM_DELAY = 1.0;       // segundos entre começar a mirar e o primeiro tiro
+const SIGHT_INTERVAL = 0.3;  // de quanto em quanto tempo confere se há parede entre ele e o jogador
 
 const BAR_WIDTH = 1.4;
 const BAR_HEIGHT = 0.16;
@@ -35,7 +44,9 @@ export const ENEMY_TYPES = {
         hoverHeight: 1.0,
         speed: 2.5,
         yawOffset: 0,
-        lightColor: 0x4fc3ff
+        lightColor: 0x4fc3ff,
+        // T3: projétil ligado ao tipo (orbe azul, combina com a luz do fantasma)
+        projectile: { shape: 'orb', color: 0x4fc3ff, radius: 0.2, speed: 12, cooldown: 2.6 }
     },
     monstro: {
         file: 'assets/monstro.glb',
@@ -45,7 +56,9 @@ export const ENEMY_TYPES = {
         hoverHeight: 0,
         speed: 1.6,
         yawOffset: 0,
-        lightColor: 0xff5533
+        lightColor: 0xff5533,
+        // T3: bola de fogo, maior e mais lenta (o monstro é pesado, e a luz dele é vermelha)
+        projectile: { shape: 'fireball', color: 0xff5a1f, radius: 0.32, speed: 9, cooldown: 3.4 }
     }
 };
 
@@ -77,6 +90,10 @@ class Enemy {
         this.active = true;     // false = escondido (dia)
         this.opacity = 1;
         this.flashTimer = 0;
+        this.cooldown = 0;           // T3: tempo até o próximo tiro
+        this.aggro = false;          // T3: está mirando no jogador?
+        this.sightTimer = 0;
+        this.canSeePlayer = false;
         this.phase = Math.random() * Math.PI * 2;
 
         this.materials = [];      // todos (para o fade)
@@ -234,7 +251,7 @@ class Enemy {
         this.root.visible = active;
     }
 
-    update(delta, time) {
+    update(delta, time, system = null) {
         if (this.state === 'dead') return;
 
         if (this.state === 'dying') {
@@ -252,8 +269,11 @@ class Enemy {
         this.flashTimer = Math.max(0, this.flashTimer - delta);
         this.bodyMaterials.forEach((m) => m.emissive.setHex(flashing ? 0xff3300 : 0x000000));
 
+        // T3: se o jogador está perto e visível, mira e atira (e não patrulha enquanto isso)
+        const aggro = this._updateAttack(delta, system);
+
         // Patrulha: anda em direção ao ponto atual e olha para onde está indo
-        if (this.patrol.length > 1) {
+        if (!aggro && this.patrol.length > 1) {
             const target = this.patrol[this.patrolIndex];
             const dx = target.x - this.root.position.x;
             const dz = target.y - this.root.position.z; // Vector2.y guarda o z
@@ -278,6 +298,72 @@ class Enemy {
         }
     }
 
+    // T3: ponto de onde o projétil sai (altura do peito; com forward = um pouco à frente do corpo)
+    _muzzle(forward = false) {
+        const p = this.root.position;
+        const v = new THREE.Vector3(p.x, p.y + this.cfg.height * 0.6, p.z);
+        if (forward) {
+            const yaw = this.root.rotation.y;
+            v.x += Math.sin(yaw) * 0.6;
+            v.z += Math.cos(yaw) * 0.6;
+        }
+        return v;
+    }
+
+    // T3: perto + com visão livre -> vira suavemente para o jogador e, de frente, atira.
+    // Devolve true enquanto estiver mirando (aí o inimigo para de patrulhar).
+    _updateAttack(delta, system) {
+        this.cooldown = Math.max(0, this.cooldown - delta);
+
+        const player = system?.player;
+        const cfg = this.cfg.projectile;
+        if (!player || !cfg) return false;
+
+        const pos = this.root.position;
+        const dx = player.x - pos.x;
+        const dz = player.z - pos.z;
+        const near = Math.hypot(dx, dz) <= ATTACK_RANGE
+            && Math.abs(player.y - (pos.y + this.cfg.height * 0.5)) <= MAX_DY;
+
+        // Visão: um raycast de tempos em tempos (não a cada frame, para não pesar)
+        this.sightTimer -= delta;
+        if (!near) {
+            this.canSeePlayer = false;
+            this.sightTimer = 0;
+        } else if (this.sightTimer <= 0) {
+            this.sightTimer = SIGHT_INTERVAL;
+            this.canSeePlayer = system.canSee(this._muzzle(), player);
+        }
+
+        if (!(near && this.canSeePlayer)) {
+            this.aggro = false;
+            return false;
+        }
+
+        if (!this.aggro) {                       // acabou de notar o jogador: pequeno atraso antes do 1º tiro
+            this.aggro = true;
+            this.cooldown = Math.max(this.cooldown, AIM_DELAY);
+        }
+
+        // Gira em direção ao jogador, com velocidade limitada (animação)
+        const targetYaw = Math.atan2(dx, dz);
+        const diff = THREE.MathUtils.euclideanModulo(targetYaw - this.root.rotation.y + Math.PI, Math.PI * 2) - Math.PI;
+        const maxStep = TURN_SPEED * delta;
+        const turn = THREE.MathUtils.clamp(diff, -maxStep, maxStep);
+        this.root.rotation.y += turn;
+
+        // Só atira virado para o jogador
+        if (Math.abs(diff - turn) <= FIRE_CONE && this.cooldown <= 0) {
+            this.cooldown = cfg.cooldown;
+            const origin = this._muzzle(true);
+            const target = player.clone();
+            target.y -= 0.4;                     // mira no corpo, não nos olhos
+            system.spawnProjectile(origin, target.sub(origin).normalize(), cfg);
+        }
+
+        return true;
+    }
+
     _remove() {
         this.state = 'dead';
         this.scene.remove(this.root);
@@ -294,12 +380,23 @@ export class EnemySystem {
         this.keySystem = keySystem;
         this.enemies = [];
         this.time = 0;
+        this.player = null;        // T3: posição do jogador (a câmera)
+        this.projectiles = null;   // T3: projéteis dos inimigos
 
         // Inimigos só existem à noite: reage à tecla H (sem chamar agora, ainda não há inimigos)
         if (ONLY_AT_NIGHT) {
             lighting.onChange((isNight) => this.enemies.forEach((e) => e.setActive(isNight)), false);
         }
     }
+
+    // T3: liga os inimigos ao jogador. onPlayerHit() é chamado quando um projétil acerta.
+    setPlayer(camera, onPlayerHit) {
+        this.player = camera.position;
+        this.projectiles = new EnemyProjectiles(this.scene, camera, onPlayerHit);
+    }
+
+    canSee(from, to) { return this.projectiles ? this.projectiles.canSee(from, to) : false; }
+    spawnProjectile(origin, direction, cfg) { this.projectiles?.spawn(origin, direction, cfg); }
 
     // Carrega cada modelo uma vez e cria as instâncias (2 de cada tipo)
     async load(spawns = ENEMY_SPAWNS) {
@@ -334,6 +431,7 @@ export class EnemySystem {
 
     update(delta) {
         this.time += delta;
-        this.enemies.forEach((enemy) => enemy.update(delta, this.time));
+        this.enemies.forEach((enemy) => enemy.update(delta, this.time, this));
+        this.projectiles?.update(delta);   // T3
     }
 }

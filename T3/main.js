@@ -90,6 +90,7 @@ hud.shieldActive = () => shield.isUp;
 const keySystem = new KeySystem(scene, cameraControl);
 const enemySystem = new EnemySystem(scene, lighting, keySystem);
 enemySystem.load();
+enemySystem.setPlayer(cameraControl.camera, () => hud.hit());   // T3: inimigos atiram; acerto tira vida
 
 torches.load();                 // assíncrono, igual ao enemySystem.load()
 

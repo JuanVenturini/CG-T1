@@ -1,96 +1,137 @@
 import * as THREE from 'three';
+import { GLTFLoader } from '../build/jsm/loaders/GLTFLoader.js';
 
+// ---------------------------------------------------------------------------------------------
 // Escudo do T3: segurar o BOTÃO DIREITO levanta o escudo na frente da câmera (a besta desce);
 // soltar o botão abaixa o escudo e a besta volta. A transição é animada (suave).
 //
-// O escudo é filho da câmera, então acompanha o olhar do jogador (igual à besta).
-// Só a face INTERNA aparece (é a que o jogador enxerga): madeira + duas tiras de couro.
+// O escudo é filho da câmera, então acompanha o olhar do jogador (igual à besta). O jogador vê o
+// VERSO do escudo (a face onde fica a empunhadura), como se realmente o estivesse segurando: ele
+// aparece mais para a esquerda e mais baixo, inclinado para trás, então vemos a borda de cima.
+//
+// Sobre o asset (escudo.glb, convertido a partir de medieval_shield.glb):
+//   - escudo redondo normalizado: centro na origem, diâmetro 1, plano da borda em z = 0
+//   - verso (empunhadura) voltado para +Z (para a câmera); o umbo (parte de metal) para -Z
+//   - o material vira MeshLambertMaterial (textura + normal map), como o T3 exige
 //
 // Como o animador funciona: `amount` vai de 0 (abaixado) a 1 (levantado). Enquanto o botão está
-// apertado, amount sobe; solto, desce. A posição do escudo e da besta é calculada a partir de
-// `amount` (com suavização smoothstep), então a ida e a volta usam a mesma animação.
+// apertado, amount sobe; solto, desce. A pose do escudo e da besta é calculada a partir de `amount`
+// (com suavização smoothstep), então a ida e a volta usam a mesma animação.
 //
 // USO (main.js):
 //   import { ShieldSystem } from './escudo.js';
-//   const shield = new ShieldSystem(cameraControl.camera, { besta: shootingSystem.besta, material: materialTabuas() });
-//   hud.shieldActive = () => shield.isUp;          // dano de 1% com o escudo
-//   shootingSystem.canShoot = () => !shield.held;  // sem tiro com o escudo levantado
+//   const shield = new ShieldSystem(cameraControl.camera, { besta: shootingSystem.besta });
+//   shield.load();                                  // assíncrono (carrega assets/escudo.glb)
+//   hud.shieldActive = () => shield.isUp;           // dano de 1% com o escudo
+//   shootingSystem.canShoot = () => !shield.held;   // sem tiro com o escudo levantado
 //   no loop: shield.update(clampedDelta, cameraControl.mode === 'FPP');
+// ---------------------------------------------------------------------------------------------
 
-const SHIELD_SCALE = 0.6;  // tamanho do escudo na tela (1 = ocupava quase a altura toda)
-const RAISE_TIME = 0.22;   // segundos para levantar/abaixar
+// --- Ajustes rápidos -------------------------------------------------------------------------
+const DISTANCE = 0.8;          // distância da câmera até o escudo
+const SCREEN_HEIGHT = 0.6;     // fração da altura da tela que o escudo ocupa (T3: "ocupa parte da tela na altura")
+const SIDE = -0.30;            // deslocamento lateral, em fração da meia-largura da tela (negativo = esquerda)
+const LIFT = -0.22;            // deslocamento vertical, em fração da meia-altura da tela (negativo = mais baixo)
 
-// Posições relativas à câmera (a câmera olha para -Z)
-const SHIELD_DOWN = new THREE.Vector3(0, -1.5, -0.8);
-const SHIELD_UP = new THREE.Vector3(0, -0.08, -0.85);
+// Pose levantado (radianos): X negativo inclina o topo para longe da câmera e mostra a borda de cima;
+// Y positivo vira a face um pouco para o centro da tela; Z é um leve giro no plano.
+const TILT = new THREE.Euler(-0.42, 0.38, 0.10);
+const TILT_RAISING = 0.7;      // extra de inclinação no começo da subida (o escudo chega "de baixo")
 
-function heaterShape() {
-    // Contorno de escudo medieval (largo no topo, ponta embaixo), em metros
-    const s = new THREE.Shape();
-    s.moveTo(-0.38, 0.5);
-    s.lineTo(0.38, 0.5);
-    s.lineTo(0.38, 0.05);
-    s.quadraticCurveTo(0.34, -0.38, 0, -0.62);
-    s.quadraticCurveTo(-0.34, -0.38, -0.38, 0.05);
-    s.lineTo(-0.38, 0.5);
-    return s;
-}
+const RAISE_TIME = 0.22;       // segundos para levantar/abaixar
+const TINT = 0xffffff;         // multiplica a textura
+const EMISSIVE = 0x120c08;     // um mínimo de luz própria, para não sumir de noite
 
 export class ShieldSystem {
-    constructor(camera, { besta = null, material = null } = {}) {
+    constructor(camera, { besta = null, material = null, loadingManager = undefined } = {}) {
         this.camera = camera;
         this.besta = besta;                         // a Besta (besta.js): desce junto, via besta.lowerAmount
+        this.manager = loadingManager;              // para a loading screen contar o asset do escudo
+        this.fallbackMaterial = material;           // só usado se o glb não carregar
         this.amount = 0;                            // 0 = abaixado, 1 = levantado
         this.held = false;                          // botão direito apertado
+        this.time = 0;
 
+        // pivot: posição/rotação animadas. O modelo fica dentro, centrado.
         this.group = new THREE.Group();
+        this.group.visible = false;
+        camera.add(this.group);                     // a câmera precisa estar na cena para o filho aparecer
 
-        // Madeira: material de texturas.js (ex.: materialTabuas()). Sem ele, usa uma cor de madeira lisa.
-        const woodMat = material ?? new THREE.MeshLambertMaterial({ color: 0x8a5a2b });
-        const body = new THREE.Mesh(
-            new THREE.ExtrudeGeometry(heaterShape(), { depth: 0.05, bevelEnabled: true, bevelSize: 0.015, bevelThickness: 0.015, bevelSegments: 2 }),
-            woodMat
-        );
-        this.group.add(body);
+        this._upPos = new THREE.Vector3();
+        this._downPos = new THREE.Vector3();
+        this._layout();
+        this.group.position.copy(this._downPos);
 
-        // Tiras de couro na face interna (a que o jogador vê: lado +Z, voltado para a câmera)
-        const leather = new THREE.MeshLambertMaterial({ color: 0x2b1b10 });
-        const strap1 = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.07, 0.03), leather);
-        strap1.position.set(0, 0.3, 0.075);
-        const strap2 = strap1.clone();
-        strap2.position.y = -0.05;
-        this.group.add(strap1, strap2);
+        this._bindInput();
+    }
 
-        // Aro de metal na borda superior
-        const rim = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.05, 0.08), new THREE.MeshLambertMaterial({ color: 0x555a60 }));
-        rim.position.set(0, 0.5, 0.025);
-        this.group.add(rim);
+    async load(glbPath = 'assets/equipamento/escudo.glb') {
+        let model = null;
+        try {
+            const gltf = await new GLTFLoader(this.manager).loadAsync(glbPath);
+            model = gltf.scene;
 
-        // Sempre por cima do cenário: sem teste de profundidade, o escudo não entra nas paredes quando
-        // o jogador encosta nelas. Como não há teste de profundidade, a ordem de desenho é explícita.
-        body.renderOrder = 999;
-        [strap1, strap2, rim].forEach((m) => { m.renderOrder = 1000; });
-        this.group.traverse((obj) => {
-            if (obj.isMesh) {
-                obj.material.depthTest = false;
-                // Transparente (opacidade 1): entra na lista do fogo e da água, que o three.js desenha depois dos
-                // opacos. Com a renderOrder alta o escudo é desenhado por último e cobre o fogo.
-                obj.material.transparent = true;
-                obj.material.depthWrite = false;
-            }
+            // T3 exige MeshLambertMaterial: troca o material do glb, mantendo textura e normal map
+            model.traverse((o) => {
+                if (!o.isMesh) return;
+                const old = o.material;
+                o.material = new THREE.MeshLambertMaterial({
+                    color: TINT,
+                    emissive: EMISSIVE,
+                    map: old.map ?? null,
+                    normalMap: old.normalMap ?? null,
+                    side: THREE.DoubleSide
+                });
+                old.dispose();
+            });
+        } catch (error) {
+            console.warn(`[escudo] ${glbPath} não encontrado, usando escudo simples`, error);
+            model = this._buildFallback();
+        }
+
+        this._prepare(model);
+        this.group.add(model);
+    }
+
+    // Escudo redondo simples (reserva): disco de madeira + umbo, mesmo formato do asset (diâmetro 1)
+    _buildFallback() {
+        const wood = this.fallbackMaterial ?? new THREE.MeshLambertMaterial({ color: 0x8a5a2b });
+        const g = new THREE.Group();
+        const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.06, 32), wood);
+        disc.rotation.x = Math.PI / 2;
+        const boss = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+            new THREE.MeshLambertMaterial({ color: 0x555a60 }));
+        boss.rotation.x = -Math.PI / 2;
+        boss.position.z = -0.03;
+        const grip = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.06, 0.05), new THREE.MeshLambertMaterial({ color: 0x2b1b10 }));
+        grip.position.z = 0.05;
+        g.add(disc, boss, grip);
+        return g;
+    }
+
+    // Faz o escudo ser desenhado por cima do cenário, sem entrar nas paredes quando o jogador encosta
+    // nelas, mas COM teste de profundidade entre as próprias peças (umbo, borda, empunhadura).
+    _prepare(model) {
+        let first = true;
+        model.traverse((obj) => {
             obj.frustumCulled = false;
             obj.castShadow = false;
             obj.receiveShadow = false;
-            obj.userData.noCollision = true;     // colisão e disparos ignoram o escudo
-            if (obj.isMesh) obj.raycast = () => {};
+            obj.userData.noCollision = true;           // colisão e disparos ignoram o escudo
+            if (!obj.isMesh) return;
+            obj.raycast = () => {};
+
+            // Transparente (opacidade 1): entra na lista que o three.js desenha depois dos opacos, junto com
+            // fogo e água. Com a renderOrder alta o escudo é desenhado por último e cobre o fogo.
+            obj.material.transparent = true;
+            obj.renderOrder = 999;
+
+            if (first) {
+                // Limpa só o buffer de profundidade antes do 1º desenho do escudo: o cenário não "corta" o escudo
+                obj.onBeforeRender = (renderer) => renderer.clearDepth();
+                first = false;
+            }
         });
-
-        this.group.scale.setScalar(SHIELD_SCALE);
-        this.group.position.copy(SHIELD_DOWN);
-        this.group.visible = false;
-        camera.add(this.group);                  // a câmera precisa estar na cena para o filho aparecer
-
-        this._bindInput();
     }
 
     // Considerado ativo (protege) só quando já está quase todo levantado
@@ -117,9 +158,24 @@ export class ShieldSystem {
         this.held = false;
     }
 
+    // Tamanho e posições a partir do FOV e do aspect atuais (refeito a cada frame: acompanha o resize)
+    _layout() {
+        const fov = this.camera.fov ?? 60;
+        const aspect = this.camera.aspect ?? 16 / 9;
+        const halfH = DISTANCE * Math.tan(THREE.MathUtils.degToRad(fov) / 2);
+        const halfW = halfH * aspect;
+
+        this.group.scale.setScalar(SCREEN_HEIGHT * 2 * halfH);   // o modelo tem diâmetro 1
+
+        this._upPos.set(SIDE * halfW, LIFT * halfH, -DISTANCE);
+        this._downPos.set(SIDE * halfW * 1.3, LIFT * halfH - 2.2 * halfH, -DISTANCE * 0.9);   // fora da tela, embaixo
+    }
+
     // enabled = false (ex.: câmera orbital) solta o escudo
     update(delta, enabled = true) {
         if (!enabled) this.held = false;
+        this.time += delta;
+
         const target = this.held ? 1 : 0;
         const step = delta / RAISE_TIME;
         this.amount = target > this.amount
@@ -128,8 +184,17 @@ export class ShieldSystem {
 
         const t = THREE.MathUtils.smoothstep(this.amount, 0, 1);   // ease in/out
         this.group.visible = this.amount > 0.001;
-        this.group.position.lerpVectors(SHIELD_DOWN, SHIELD_UP, t);
-        this.group.rotation.x = (1 - t) * 0.6;                      // chega inclinado e endireita
+
+        this._layout();
+        this.group.position.lerpVectors(this._downPos, this._upPos, t);
+        this.group.rotation.set(
+            TILT.x + (1 - t) * TILT_RAISING,    // chega inclinado e se ajeita
+            TILT.y * t,
+            TILT.z * t
+        );
+
+        // Respiração leve com o escudo levantado
+        this.group.position.y += Math.sin(this.time * 1.8) * 0.004 * t;
 
         if (this.besta) this.besta.lowerAmount = t;                 // besta desce enquanto o escudo sobe
     }

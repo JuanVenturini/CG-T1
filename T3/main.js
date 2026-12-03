@@ -83,7 +83,8 @@ collisionSystem.mundo = mundo;
 
 
 // Escudo (botão direito): a besta desce junto, o tiro é bloqueado e o dano cai para 1%
-const shield = new ShieldSystem(cameraControl.camera, { besta: shootingSystem.besta, material: materialTabuas() });
+const shield = new ShieldSystem(cameraControl.camera, { besta: shootingSystem.besta });
+shield.load();
 shootingSystem.canShoot = () => !shield.held;
 hud.shieldActive = () => shield.isUp;
 

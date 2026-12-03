@@ -195,7 +195,7 @@ function render() {
     enemySystem.update(clampedDelta);
     keySystem.update(clampedDelta);
     portal.update(clampedDelta);
-    torches.update(clampedDelta);
+    torches.update(clampedDelta, cameraControl.camera.position);
 
 
     // Atualiza o estado de abertura de cada porta com base na posição da câmera

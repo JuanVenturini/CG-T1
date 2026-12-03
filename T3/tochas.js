@@ -61,7 +61,7 @@ const towerSpots = [[25, 27.5], [25, -27.5], [-25, 27.5], [-25, -27.5]].map(([cx
 const PORTAL = { x: 0, z: 18 };
 const postSpot = (x, z) => {
     const dx = x - PORTAL.x, dz = z - PORTAL.z, len = Math.hypot(dx, dz);
-    return { x, y: 0, z, nx: dx / len, nz: dz / len, h: 1.0, s: 1, post: 1.5 };
+    return { x, y: 0, z, nx: dx / len, nz: dz / len, h: 1.0, s: 1.2, post: 1.5, boost: 2.5 };
 };
 
 export const TORCH_SPOTS = [
@@ -201,7 +201,14 @@ export class TorchSystem {
         // O fire.js só preenche o uniform 'scale' dentro do update(); antes disso é null e o render
         // quebra (ex.: loading screen desenhando a cena). Por isso já deixo preenchido.
         fire.material.uniforms.scale.value = fire.fireScale;
-        fire.material.depthWrite = false;              // o bloco é transparente: não pode "recortar" o que está atrás
+        fire.material.depthWrite = false;             // o bloco é transparente: não pode "recortar" o que está atrás
+        const boost = spot.boost ?? 1;
+        if (boost !== 1) {
+            fire.material.fragmentShader = fire.material.fragmentShader.replace(
+                'gl_FragColor = col;',
+                `gl_FragColor = vec4(col.rgb * ${boost.toFixed(2)}, col.a * ${boost.toFixed(2)});`);
+            fire.material.blending = THREE.AdditiveBlending;
+        }
         fire.position.y = bowl + fh / 2 - 0.04 * k;    // base do fogo um pouco dentro do cesto
         rig.add(fire);
 

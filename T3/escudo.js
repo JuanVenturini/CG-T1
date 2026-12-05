@@ -29,9 +29,12 @@ import { GLTFLoader } from '../build/jsm/loaders/GLTFLoader.js';
 
 // --- Ajustes rápidos -------------------------------------------------------------------------
 const DISTANCE = 0.8;          // distância da câmera até o escudo
-const SCREEN_HEIGHT = 0.6;     // fração da altura da tela que o escudo ocupa (T3: "ocupa parte da tela na altura")
-const SIDE = -0.30;            // deslocamento lateral, em fração da meia-largura da tela (negativo = esquerda)
-const LIFT = -0.22;            // deslocamento vertical, em fração da meia-altura da tela (negativo = mais baixo)
+const SCREEN_HEIGHT = 0.75;    // diâmetro do escudo como fração da altura da tela (T3: "ocupa parte da tela na altura")
+const SIDE = -0.25;            // deslocamento lateral, em fração da meia-largura da tela (negativo = esquerda)
+const LIFT = -0.92;            // deslocamento vertical do CENTRO do escudo, em fração da meia-altura da tela.
+                               // -1 = centro na borda de baixo da tela. Com -0.92 o centro fica logo abaixo da
+                               // borda e só a metade de cima do disco aparece (como um cavaleiro segurando o escudo
+                               // em primeira pessoa). Mais perto de 0 = escudo mais alto e mais visível.
 
 // Pose levantado (radianos): X negativo inclina o topo para longe da câmera e mostra a borda de cima;
 // Y positivo vira a face um pouco para o centro da tela; Z é um leve giro no plano.

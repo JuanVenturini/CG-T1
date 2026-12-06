@@ -15,6 +15,12 @@ import * as THREE from 'three';
     const OPEN_TIME = 3.0;          // segundos da escotilha abrindo
     const ENTER_RADIUS = 1.8;       // distância do centro para "entrar" no portal
 
+    // T3: efeito da abertura do portal (onda de choque + anéis de runas subindo + faíscas + clarão de luz).
+    // Mude para false para desligar tudo e voltar à abertura simples do T2.
+    const EFEITO_ABERTURA = true;
+    const FX_TIME = 3.2;            // segundos de duração do efeito
+    const SPARK_COUNT = 90;
+
     // Mesma compensação de unidades de luz usada em iluminacao.js
     const K = parseInt(THREE.REVISION, 10) >= 155 ? Math.PI : 1;
 
@@ -34,6 +40,7 @@ import * as THREE from 'three';
             this.openProgress = 0;   // 0 = fechada, 1 = aberta
             this.onPortalEnter = null; // callback opcional: chamado quando o jogador entra no portal
             this._entered = false;
+            this.fxTime = 0;           // T3: tempo desde que o portal começou a abrir
 
             this.orbGeometry = new THREE.SphereGeometry(0.3, 20, 20);
 
@@ -46,6 +53,7 @@ import * as THREE from 'three';
             this._buildPortalEffect();
 
             if (lighting) lighting.enableShadows(this.group);
+            this._buildOpeningEffect();   // T3: depois do enableShadows, para o efeito não projetar sombra
         }
 
         // ---------------------------------------------------------------- construção
@@ -172,6 +180,101 @@ import * as THREE from 'three';
             this.group.add(this.portalLight);
         }
 
+        // T3: efeito de abertura. Tudo emissivo (brilha sozinho), transparente, sem sombra e sem colisão.
+        // Fica escondido até o portal começar a abrir e some sozinho depois de FX_TIME segundos.
+        _buildOpeningEffect() {
+            this.fx = new THREE.Group();
+            this.fx.visible = false;
+            this.fx.userData.noCollision = true;
+            this.group.add(this.fx);
+
+            const glow = (color) => new THREE.MeshLambertMaterial({
+                color: 0x000000, emissive: color, transparent: true, opacity: 0,
+                depthWrite: false, side: THREE.DoubleSide
+            });
+
+            // 1) Onda de choque: um anel de luz que se expande pelo chão a partir do centro
+            this.shock = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.0, 64), glow(0x9fd0ff));
+            this.shock.rotation.x = -Math.PI / 2;
+            this.shock.position.y = 0.09;
+            this.fx.add(this.shock);
+
+            // 2) Anéis de runas: arcos que giram e sobem em espiral, apagando no alto
+            this.runeRings = [0, 1, 2].map((i) => {
+                const mesh = new THREE.Mesh(
+                    new THREE.RingGeometry(1.4 + i * 0.55, 1.55 + i * 0.55, 48, 1, 0, Math.PI * 1.4),
+                    glow(i % 2 ? 0xffd27a : 0x9fd0ff)
+                );
+                mesh.rotation.x = -Math.PI / 2;
+                this.fx.add(mesh);
+                return { mesh, delay: i * 0.35, spin: (i % 2 ? -1 : 1) * (1.3 + i * 0.6) };
+            });
+
+            // 3) Faíscas: pontos que sobem em espiral a partir do portal
+            this.sparks = [];
+            for (let i = 0; i < SPARK_COUNT; i++) {
+                this.sparks.push({
+                    angle: Math.random() * Math.PI * 2,
+                    radius: 0.4 + Math.random() * 2.2,
+                    rise: 2.5 + Math.random() * 3.5,
+                    speed: 0.25 + Math.random() * 0.35,
+                    phase: Math.random(),
+                    turn: (Math.random() < 0.5 ? -1 : 1) * (0.8 + Math.random() * 1.2)
+                });
+            }
+            const geometry = new THREE.BufferGeometry();
+            geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SPARK_COUNT * 3), 3));
+            this.sparkPoints = new THREE.Points(geometry, new THREE.PointsMaterial({
+                color: 0xbfe0ff, size: 0.18, transparent: true, opacity: 0,
+                blending: THREE.AdditiveBlending, depthWrite: false
+            }));
+            this.sparkPoints.frustumCulled = false;
+            this.fx.add(this.sparkPoints);
+
+            this.fx.traverse((obj) => {
+                obj.userData.noCollision = true;
+                obj.castShadow = false;
+                obj.receiveShadow = false;
+                if (obj.isMesh || obj.isPoints) obj.raycast = () => {};
+            });
+        }
+
+        _updateOpeningEffect(delta) {
+            this.fxTime += delta;
+            const t = this.fxTime;
+
+            if (t >= FX_TIME) {                       // acabou: esconde tudo (e para de gastar)
+                this.fx.visible = false;
+                return;
+            }
+            this.fx.visible = true;
+
+            // 1) onda de choque: raio de ~0.6 a ~10 em 1,3 s, apagando no caminho
+            const s = Math.min(1, t / 1.3);
+            this.shock.scale.setScalar(0.6 + s * 9.5);
+            this.shock.material.opacity = (1 - s) * (1 - s) * 0.9;
+
+            // 2) anéis: cada um sobe de 0,2 a 4,4 em 2 s (com atraso), gira, encolhe e some
+            for (const ring of this.runeRings) {
+                const k = THREE.MathUtils.clamp((t - ring.delay) / 2.0, 0, 1);
+                ring.mesh.position.y = 0.2 + k * 4.2;
+                ring.mesh.scale.setScalar(1 - 0.35 * k);
+                ring.mesh.rotation.z += ring.spin * delta;
+                ring.mesh.material.opacity = Math.sin(k * Math.PI) * 0.85;   // 0 no começo e no fim
+            }
+
+            // 3) faíscas: sobem em espiral; a opacidade do grupo sobe rápido e desce no final
+            const pos = this.sparkPoints.geometry.attributes.position;
+            this.sparks.forEach((p, i) => {
+                const k = (t * p.speed + p.phase) % 1;
+                const a = p.angle + t * p.turn;
+                const r = p.radius * (1 - 0.45 * k);
+                pos.setXYZ(i, Math.cos(a) * r, 0.15 + k * p.rise, Math.sin(a) * r);
+            });
+            pos.needsUpdate = true;
+            this.sparkPoints.material.opacity = Math.min(1, t / 0.3) * Math.min(1, (FX_TIME - t) / 0.8);
+        }
+
         // ---------------------------------------------------------------- lógica
 
         update(delta) {
@@ -263,6 +366,10 @@ import * as THREE from 'three';
             // Portal cresce e ganha brilho
             this.portalGroup.scale.setScalar(0.2 + 0.8 * e);
             this.portalLight.intensity = 2 * K * e;
+            if (EFEITO_ABERTURA) {
+                this._updateOpeningEffect(delta);
+                this.portalLight.intensity += 5 * K * Math.exp(-this.fxTime * 2.5);   // clarão no começo da abertura
+            }
 
             this.swirls.forEach(s => { s.mesh.rotation.z += s.speed * delta; });
             this.portalMat.emissiveIntensity = 0.9 + Math.sin(this.time * 3) * 0.2;

@@ -9,7 +9,7 @@
 //   -> caminho de entrada (sinuoso) até a borda do mapa.
 //
 // Este módulo cria: plano base 3x3 (terra com morros), caminho em volta da água, ponte,
-// caminho de entrada e as árvores (3 tipos, InstancedMesh). Tudo com MeshLambertMaterial.
+// caminho de entrada e as árvores (4 tipos, InstancedMesh). Tudo com MeshLambertMaterial.
 import * as THREE from 'three';
 import { materialGrama, materialTerra, materialTabuas, escalarUVBox } from './texturas.js';
 import { Terreno, anelArredondado, caminhoEntrada, posicionarArvores } from './mundoMath.js';
@@ -17,13 +17,19 @@ import { Terreno, anelArredondado, caminhoEntrada, posicionarArvores } from './m
 // Valores que precisam ser IGUAIS aos do externo.js (água). Use a mesma constante nos dois lugares.
 export const AGUA = { z: -40, tamanho: 260, y: -2 };
 
+// índice do tipo "pinheiro" (os 3 primeiros vêm de arvores.glb)
+const TIPO_PINHEIRO = 3;
+
 export class MundoExterno {
   /**
    * @param {object} o
    * @param {object} o.loader            GLTFLoader que você já usa
    * @param {string} o.arquivoArvores    ex.: 'assets/arvores.glb'
+   * @param {string} [o.arquivoPinheiro='assets/pine_tree.glb']  4º tipo de árvore
+   * @param {number} [o.fracaoPinheiro=0.3]   fração (0 a 1) das árvores que viram pinheiro
+   * @param {number} [o.escalaPinheiro=1]     ajuste fino da altura do pinheiro vs. as outras árvores
    * @param {number} [o.zFimIlha=-83.6]  z onde termina o caminho de areia da ilha (começo da ponte)
-   * @param {number} [o.alturaArvore=18] altura da maior das 3 árvores (as torres do castelo têm 20)
+   * @param {number} [o.alturaArvore=18] altura da maior das árvores (as torres do castelo têm 20)
    * @param {number} [o.quantidadeArvores=300]  (cada árvore tem 3 níveis de detalhe: perto / médio / longe)
    * @param {number} [o.metrosPorTileCaminho=2]  se a areia do caminho ficar grande/pequena, mude aqui
    * @param {number} [o.metrosPorTileGrama=8]
@@ -35,6 +41,9 @@ export class MundoExterno {
       lodDist1: 90, lodDist2: 130,   // distâncias (unid.) em que a árvore troca para o modelo médio / simples
       luzArvores: 'lambert',         // 'lambert' (reage a todas as luzes) | 'hibrido' (só as de perto) | 'basico' (sem luzes, bem mais rápido)
       arvoresNoReflexo: false,       // true = árvores também aparecem refletidas na água (custa o dobro de árvores)
+      arquivoPinheiro: 'assets/arvores/pine_tree.glb',
+      fracaoPinheiro: 0.3,           // 0 = nenhum pinheiro, 1 = só pinheiros
+      escalaPinheiro: 1.0,           // multiplica a altura do pinheiro (1 = mesma altura máxima das outras)
       seed: 11, raioCantoAnel: 28, metrosPorTileCaminho: 2, metrosPorTileGrama: 8,
     }, o);
     const ag = this.o.agua;
@@ -65,6 +74,7 @@ export class MundoExterno {
     this.arvores = [];
     this.colisores = [];
     this._chunks = [];
+    this._nTipos = 3;         // vira 4 quando o pinheiro é carregado
     this._matsBasicos = [];   // materiais sem luz das árvores (escurecem sozinhos à noite)
     this._noiteAplicada = -1;
     this._frustum = new THREE.Frustum();
@@ -229,13 +239,93 @@ export class MundoExterno {
     this.ponte = { grupo: ponte, deck, zInicio: zA, zFim: zB, largura, topo };
   }
 
+  // ---------------------------------------------------------------- pinheiro (4º tipo, pine_tree.glb)
+  // Devolve 3 níveis de detalhe [perto, médio, longe]; cada nível é uma lista de { geometry, parte, src }.
+  //  - o arquivo vem com matrizes de nó (escala 100 + rotações): aqui elas são "assadas" na geometria
+  //  - a árvore é normalizada para altura 1, base em y = 0 e centrada em x/z (igual às de arvores.glb)
+  //  - o LOD médio/longe mantém só 1 de cada 2 / 4 cartões de folha, e aumenta os que sobram
+  async _carregarPinheiro() {
+    const gltf = await this.o.loader.loadAsync(this.o.arquivoPinheiro);
+    gltf.scene.updateMatrixWorld(true);
+
+    const folhas = [], troncos = [];
+    gltf.scene.traverse((mesh) => {
+      if (!mesh.isMesh) return;
+      const g = mesh.geometry.clone();
+      g.applyMatrix4(mesh.matrixWorld);
+      g.deleteAttribute('tangent');
+      const ehTronco = /trank|trunk|bark/i.test((mesh.material && mesh.material.name) || mesh.name);
+      (ehTronco ? troncos : folhas).push({ g, src: mesh.material });
+    });
+
+    // base em y = 0, centrado no tronco, altura = 1
+    const box = new THREE.Box3();
+    [...folhas, ...troncos].forEach((p) => { p.g.computeBoundingBox(); box.union(p.g.boundingBox); });
+    const cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2;
+    const h = box.max.y - box.min.y;
+    const norm = new THREE.Matrix4().makeScale(1 / h, 1 / h, 1 / h)
+      .multiply(new THREE.Matrix4().makeTranslation(-cx, -box.min.y, -cz));
+    [...folhas, ...troncos].forEach((p) => p.g.applyMatrix4(norm));
+
+    // mantém 1 de cada `manter` cartões (grupos de triângulos ligados) e aumenta os que ficam
+    const reduzir = (geo, manter, aumento) => {
+      const idx = geo.index.array, pos = geo.attributes.position;
+      const par = Array.from({ length: pos.count }, (_, i) => i);
+      const f = (x) => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
+      for (let i = 0; i < idx.length; i += 3) {
+        par[f(idx[i + 1])] = f(idx[i]);
+        par[f(idx[i + 2])] = f(idx[i]);
+      }
+      const grupos = new Map();   // raiz -> índices (no array idx) do início de cada triângulo
+      for (let i = 0; i < idx.length; i += 3) {
+        const r = f(idx[i]);
+        if (!grupos.has(r)) grupos.set(r, []);
+        grupos.get(r).push(i);
+      }
+      const g = geo.clone();
+      const p = g.attributes.position;
+      const novos = [];
+      let k = 0;
+      for (const tris of grupos.values()) {
+        if ((k++ % manter) !== 0) continue;
+        const vs = new Set();
+        for (const i of tris) {
+          vs.add(idx[i]); vs.add(idx[i + 1]); vs.add(idx[i + 2]);
+          novos.push(idx[i], idx[i + 1], idx[i + 2]);
+        }
+        let mx = 0, my = 0, mz = 0;
+        vs.forEach((v) => { mx += p.getX(v); my += p.getY(v); mz += p.getZ(v); });
+        mx /= vs.size; my /= vs.size; mz /= vs.size;
+        vs.forEach((v) => p.setXYZ(
+          v,
+          mx + (p.getX(v) - mx) * aumento,
+          my + (p.getY(v) - my) * aumento,
+          mz + (p.getZ(v) - mz) * aumento,
+        ));
+      }
+      g.setIndex(novos);
+      return g;
+    };
+
+    const nivel = (fn) => [
+      ...folhas.map((p) => ({ geometry: fn(p.g), parte: 'leaf', src: p.src })),
+      ...troncos.map((p) => ({ geometry: p.g, parte: 'bark', src: p.src })),
+    ];
+    return [
+      nivel((g) => g),                      // perto: geometria completa (~2,1 mil triângulos)
+      nivel((g) => reduzir(g, 2, 1.35)),    // médio: metade dos cartões de folha
+      nivel((g) => reduzir(g, 4, 1.7)),     // longe: 1/4 dos cartões de folha
+    ];
+  }
+
   // ---------------------------------------------------------------- árvores
-  // O arquivo tem, para cada árvore (A, B, C), 3 níveis de detalhe:
+  // O arquivo arvores.glb tem, para cada árvore (A, B, C), 3 níveis de detalhe:
   //   arvore_X       (perto)  ~1,6 a 3 mil triângulos
   //   arvore_X_lod1  (médio)  ~550 a 950
   //   arvore_X_lod2  (longe)  ~280 a 440
+  // O 4º tipo (pinheiro) vem de pine_tree.glb, com os 3 níveis gerados em _carregarPinheiro().
   // A cada frame, update() decide quais árvores estão na tela e com que nível de detalhe
-  // (por distância) e preenche só 3 tipos x 3 níveis de InstancedMesh (poucas chamadas de desenho).
+  // (por distância) e preenche só 4 tipos x 3 níveis de InstancedMesh (poucas chamadas de desenho).
   async _criarArvores() {
     const gltf = await this.o.loader.loadAsync(this.o.arquivoArvores);
     const nomes = ['arvore_A', 'arvore_B', 'arvore_C'];
@@ -265,28 +355,53 @@ export class MundoExterno {
       return partes;
     }));
 
+    // 4º tipo: pinheiro (pine_tree.glb)
+    const pinheiro = await this._carregarPinheiro();
+    tipos.push(pinheiro.map((partesSrc, nivel) => partesSrc.map(({ geometry, parte, src }) => {
+      const basico = modo === 'basico' || (modo === 'hibrido' && nivel > 0);
+      const chave = 'pinheiro_' + parte + (basico ? '_b' : '_l');
+      if (!materiais.has(chave)) {
+        const mat = basico
+          ? new THREE.MeshBasicMaterial({ map: src.map, side: THREE.DoubleSide })
+          : new THREE.MeshLambertMaterial({ map: src.map, side: THREE.DoubleSide });
+        if (basico) this._matsBasicos.push(mat);
+        if (parte !== 'bark') mat.alphaTest = 0.5;
+        materiais.set(chave, mat);
+      }
+      return { geometry, material: materiais.get(chave) };
+    })));
+    this._nTipos = tipos.length;   // 4
+
     this.arvores = posicionarArvores({
       terreno: this.terreno, quantidade: this.o.quantidadeArvores, seed: this.o.seed + 1,
       anelMetade: this.anelMetade, anelLargura: this.o.anelLargura, anelPts: this.anelPts,
       entrada: this.entradaPts, larguraEntrada: this.o.larguraEntrada,
     });
 
+    // sorteia (de forma determinística) quais árvores viram pinheiro
+    for (let i = 0; i < this.arvores.length; i++) {
+      const r = Math.abs(Math.sin((i + 1) * 12.9898 + this.o.seed * 78.233) * 43758.5453) % 1;
+      if (r < this.o.fracaoPinheiro) this.arvores[i].tipo = TIPO_PINHEIRO;
+    }
+
     // Matriz de cada árvore + esfera que a envolve (para o culling por árvore)
     const dummy = new THREE.Object3D();
     const H = this.o.alturaArvore;
-    const contagem = [0, 0, 0];
+    const contagem = new Array(this._nTipos).fill(0);
     for (const a of this.arvores) {
+      const fator = a.tipo === TIPO_PINHEIRO ? this.o.escalaPinheiro : 1;
+      const alt = H * a.escala * fator;
       dummy.position.set(a.x, a.y - 0.2, a.z);
       dummy.rotation.set(0, a.rot, 0);
-      dummy.scale.setScalar(H * a.escala);
+      dummy.scale.setScalar(alt);
       dummy.updateMatrix();
       a.m = Float32Array.from(dummy.matrix.elements);
-      a.r = H * a.escala * 0.75;          // raio da esfera que envolve a árvore
-      a.cy = a.y + H * a.escala * 0.5;    // centro da esfera
+      a.r = alt * 0.75;          // raio da esfera que envolve a árvore
+      a.cy = a.y + alt * 0.5;    // centro da esfera
       contagem[a.tipo]++;
     }
 
-    // 3 tipos x 3 níveis x (casca, folhas, galhos): InstancedMesh com capacidade para todas as árvores do tipo
+    // 4 tipos x 3 níveis x (partes): InstancedMesh com capacidade para todas as árvores do tipo
     const branco = new THREE.Color(1, 1, 1);
     this._inst = tipos.map((niveis, t) => niveis.map((partes) => partes.map((parte) => {
       const im = new THREE.InstancedMesh(parte.geometry, parte.material, Math.max(1, contagem[t]));
@@ -297,7 +412,7 @@ export class MundoExterno {
       this.group.add(im);
       return im;
     })));
-    this._cnt = [0, 1, 2].map(() => [0, 0, 0]);
+    this._cnt = Array.from({ length: this._nTipos }, () => [0, 0, 0]);
     // triângulos de uma árvore em cada nível (para as estatísticas)
     const tris = (g) => (g.index ? g.index.count : (g.attributes.position ? g.attributes.position.count : 0)) / 3;
     this._triLod = tipos.map((niveis) => niveis.map((partes) => partes.reduce((s, p) => s + tris(p.geometry), 0)));
@@ -316,7 +431,10 @@ export class MundoExterno {
     }
 
     // colisores simples dos troncos (círculos no plano XZ)
-    this.colisores = this.arvores.map((a) => ({ x: a.x, z: a.z, raio: H * a.escala * 0.035 }));
+    this.colisores = this.arvores.map((a) => ({
+      x: a.x, z: a.z,
+      raio: H * a.escala * (a.tipo === TIPO_PINHEIRO ? this.o.escalaPinheiro : 1) * 0.035,
+    }));
     // grade espacial para achar rápido os troncos perto do jogador
     this._gradeTroncos = new Map();
     for (const c of this.colisores) {
@@ -397,8 +515,9 @@ export class MundoExterno {
     this._frustum.setFromProjectionMatrix(this._m4);
     const cp = camera.position;
     const { distanciaMaxArvores: max, lodDist1, lodDist2 } = this.o;
+    const nT = this._nTipos;
     const cnt = this._cnt;
-    for (let t = 0; t < 3; t++) { cnt[t][0] = 0; cnt[t][1] = 0; cnt[t][2] = 0; }
+    for (let t = 0; t < nT; t++) { cnt[t][0] = 0; cnt[t][1] = 0; cnt[t][2] = 0; }
     const esf = this._esfera || (this._esfera = new THREE.Sphere());
 
     for (const a of this.arvores) {
@@ -420,7 +539,7 @@ export class MundoExterno {
     }
     const porLod = [0, 0, 0];
     let tri = 0;
-    for (let t = 0; t < 3; t++) {
+    for (let t = 0; t < nT; t++) {
       for (let l = 0; l < 3; l++) {
         porLod[l] += cnt[t][l];
         tri += cnt[t][l] * this._triLod[t][l];

@@ -25,6 +25,8 @@ export class MundoExterno {
    * @param {object} o
    * @param {object} o.loader            GLTFLoader que você já usa
    * @param {string} o.arquivoArvores    ex.: 'assets/arvores.glb'
+   * @param {boolean} [o.sombraArvores=true]  árvores projetam sombra (só dentro de raioSombra do jogador)
+   * @param {number} [o.raioSombra=90]  mesmo valor de SHADOW_AREA em iluminacao.js
    * @param {string} [o.arquivoPinheiro='assets/pine_tree.glb']  4º tipo de árvore
    * @param {number} [o.fracaoPinheiro=0.3]   fração (0 a 1) das árvores que viram pinheiro
    * @param {number} [o.escalaPinheiro=1]     ajuste fino da altura do pinheiro vs. as outras árvores
@@ -41,6 +43,8 @@ export class MundoExterno {
       lodDist1: 90, lodDist2: 130,   // distâncias (unid.) em que a árvore troca para o modelo médio / simples
       luzArvores: 'lambert',         // 'lambert' (reage a todas as luzes) | 'hibrido' (só as de perto) | 'basico' (sem luzes, bem mais rápido)
       arvoresNoReflexo: false,       // true = árvores também aparecem refletidas na água (custa o dobro de árvores)
+      sombraArvores: true,           // true = as árvores projetam sombra (T3)
+      raioSombra: 140,                // raio (em volta do jogador) com sombra: IGUAL ao SHADOW_AREA do iluminacao.js
       arquivoPinheiro: 'assets/arvores/pine_tree.glb',
       fracaoPinheiro: 0.3,           // 0 = nenhum pinheiro, 1 = só pinheiros
       escalaPinheiro: 1.0,           // multiplica a altura do pinheiro (1 = mesma altura máxima das outras)
@@ -446,14 +450,25 @@ export class MundoExterno {
   }
 
   // Tudo no mundo externo é estático: congela as matrizes (o three deixa de recalculá-las
-  // todo frame) e trava as sombras (nem o enableShadows do LightingSystem consegue ligá-las).
+  // todo frame). Também define quem emite/recebe sombra (T3):
+  //   - terreno e caminhos: só RECEBEM (emitir causaria "acne" e custa caro: 69 mil triângulos)
+  //   - árvores: EMITEM (as folhas recortadas usam o alphaTest do material); não recebem
+  //     (evita acne nas folhas e economiza cálculo de sombra nos pixels das árvores)
+  //   - ponte: emite e recebe
   _congelar() {
     this.group.updateMatrixWorld(true);
     this.group.traverse((o) => {
       o.matrixAutoUpdate = false;
-      if (o.isMesh) {
-        Object.defineProperty(o, 'castShadow', { get: () => false, set: () => {} });
-        Object.defineProperty(o, 'receiveShadow', { get: () => false, set: () => {} });
+      if (!o.isMesh) return;
+      if (o.isInstancedMesh) {
+        o.castShadow = this.o.sombraArvores;
+        o.receiveShadow = false;
+      } else if (o === this.planoBase || (o.name && o.name.startsWith('caminho'))) {
+        o.castShadow = false;
+        o.receiveShadow = true;
+      } else {
+        o.castShadow = true;
+        o.receiveShadow = true;
       }
     });
   }
@@ -496,11 +511,14 @@ export class MundoExterno {
   }
 
   /**
-   * Chame todo frame: mundo.update(camera, lighting.nightFactor). Para cada árvore: fora da tela ou longe demais -> não desenha;
-   * senão escolhe o nível de detalhe pela distância (perto / médio / longe).
+   * Chame todo frame: mundo.update(camera, lighting.nightFactor, lighting.centroSombra).
+   * Para cada árvore: fora da tela ou longe demais -> não desenha; senão escolhe o nível de
+   * detalhe pela distância (perto / médio / longe).
+   * T3: árvores fora da tela, mas a menos de raioSombra do jogador, também entram na lista: elas
+   * não aparecem na tela, mas precisam estar na passada de sombra (a sombra delas pode cair na tela).
    * Custo: ~400 árvores por frame, desprezível, e reduz muito os triângulos desenhados.
    */
-  update(camera, nightFactor = 0) {
+  update(camera, nightFactor = 0, centroSombra = null) {
     if (!this._inst) return;
     this._camera = camera;
     // materiais sem luz: escurecem com a noite (passe lighting.nightFactor; 0 = dia, 1 = noite)
@@ -519,15 +537,26 @@ export class MundoExterno {
     const cnt = this._cnt;
     for (let t = 0; t < nT; t++) { cnt[t][0] = 0; cnt[t][1] = 0; cnt[t][2] = 0; }
     const esf = this._esfera || (this._esfera = new THREE.Sphere());
+    const cs = centroSombra || cp;
+    // +25: árvore logo fora da área de sombra ainda pode jogar sombra para dentro dela
+    const limSombra = this.o.sombraArvores ? this.o.raioSombra + 25 : -1;
 
     for (const a of this.arvores) {
       const dx = a.x - cp.x, dy = a.cy - cp.y, dz = a.z - cp.z;
       const d2 = dx * dx + dy * dy + dz * dz;
       const lim = max + a.r;
-      if (d2 > lim * lim) continue;
-      esf.center.set(a.x, a.cy, a.z);
-      esf.radius = a.r;
-      if (!this._frustum.intersectsSphere(esf)) continue;
+      let desenha = false;
+      if (d2 <= lim * lim) {
+        esf.center.set(a.x, a.cy, a.z);
+        esf.radius = a.r;
+        desenha = this._frustum.intersectsSphere(esf);
+      }
+      if (!desenha && limSombra > 0) {
+        const sx = a.x - cs.x, sz = a.z - cs.z;
+        const l = limSombra + a.r;
+        desenha = sx * sx + sz * sz <= l * l;
+      }
+      if (!desenha) continue;
       const d = Math.sqrt(d2);
       const lod = d < lodDist1 ? 0 : d < lodDist2 ? 1 : 2;
       const k = cnt[a.tipo][lod]++;

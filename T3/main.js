@@ -74,6 +74,14 @@ ambiente.buildCastle();
 
 const cameraControl = new CameraController(renderer, scene);
 
+// T3: a área de sombra segue o jogador (ou o alvo da câmera orbital)
+lighting.seguir(() => cameraControl.mode === 'orbital'
+    ? cameraControl.orbit.target
+    : cameraControl.camera.position);
+
+// A sombra é desenhada 1x por frame (sem isto, o reflexo da água a desenharia de novo: custo dobrado)
+renderer.shadowMap.autoUpdate = false;
+
 // Sons: carregados junto com o resto (loading screen); a música começa no clique do START
 sons.init(cameraControl.camera);
 onStart(() => sons.startMusic());
@@ -165,6 +173,7 @@ const clock = new THREE.Clock();
 render();
 function render() {
     requestAnimationFrame(render);
+    renderer.shadowMap.needsUpdate = true;
     stats.update();
     
 
@@ -192,7 +201,7 @@ function render() {
     lighting.update(clampedDelta);          // Transição suave dia <-> noite
     sky.update(clampedDelta);
     updateWater(clampedDelta, lighting);
-    mundo.update(cameraControl.camera, lighting.nightFactor);
+    mundo.update(cameraControl.camera, lighting.nightFactor, lighting.centroSombra);
     enemySystem.update(clampedDelta);
     keySystem.update(clampedDelta);
     portal.update(clampedDelta);

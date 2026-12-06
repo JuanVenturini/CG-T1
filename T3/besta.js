@@ -55,7 +55,7 @@ export class Besta {
         this.projectileLength = 0;             // comprimento do dardo em voo (unidades de mundo)
     }
 
-    async load(path = 'assets/besta.glb') {
+    async load(path = 'assets/equipamento/besta.glb') {
         const gltf = await new GLTFLoader().loadAsync(path);
         const model = gltf.scene;
 

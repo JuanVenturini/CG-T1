@@ -37,7 +37,7 @@ const BAR_HEIGHT = 0.16;
 // ---------------------------------------------------------------------------
 export const ENEMY_TYPES = {
     fantasma: {
-        file: 'assets/fantasma.glb',
+        file: 'assets/monstros/fantasma.glb',
         maxHp: 3,
         height: 2.2,
         floats: true,
@@ -49,7 +49,7 @@ export const ENEMY_TYPES = {
         projectile: { shape: 'orb', color: 0x4fc3ff, radius: 0.2, speed: 18, cooldown: 1.6 }
     },
     monstro: {
-        file: 'assets/monstro.glb',
+        file: 'assets/monstros/monstro.glb',
         maxHp: 5,
         height: 1.8,
         floats: false,

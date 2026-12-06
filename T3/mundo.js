@@ -1,6 +1,6 @@
 // mundo.js  (T3 - caminho externo, árvores e plano base 3x3)
 //
-// Layout do seu projeto (castelo em (0,0), água em z = -40, ilha octogonal terminando em z ≈ -84):
+// (castelo em (0,0), água em z = -40, ilha octogonal terminando em z ≈ -84):
 //
 //   célula central = água (quadrado) + caminho em volta da água + faixa de terra
 //   mundo = matriz 3x3 dessas células. As 8 células de fora são a terra com morros e árvores.

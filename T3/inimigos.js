@@ -24,7 +24,7 @@ const ATTACK_RANGE = 18;     // só atiram se o jogador estiver a menos que isso
 const MAX_DY = 6;            // e se não estiver muito acima/abaixo (ex.: jogador no chão, inimigo no muro)
 const TURN_SPEED = 2.5;      // rad/s: o inimigo VIRA com animação até ficar de frente para o jogador
 const FIRE_CONE = 0.25;      // só atira se estiver virado para o jogador (erro máximo em rad, ~14°)
-const AIM_DELAY = 1.0;       // segundos entre começar a mirar e o primeiro tiro
+const AIM_DELAY = 0.6;       // segundos entre começar a mirar e o primeiro tiro
 const SIGHT_INTERVAL = 0.3;  // de quanto em quanto tempo confere se há parede entre ele e o jogador
 
 const BAR_WIDTH = 1.4;
@@ -46,7 +46,7 @@ export const ENEMY_TYPES = {
         yawOffset: 0,
         lightColor: 0x4fc3ff,
         // T3: projétil ligado ao tipo (orbe azul, combina com a luz do fantasma)
-        projectile: { shape: 'orb', color: 0x4fc3ff, radius: 0.2, speed: 12, cooldown: 2.6 }
+        projectile: { shape: 'orb', color: 0x4fc3ff, radius: 0.2, speed: 18, cooldown: 1.6 }
     },
     monstro: {
         file: 'assets/monstro.glb',
@@ -58,7 +58,7 @@ export const ENEMY_TYPES = {
         yawOffset: 0,
         lightColor: 0xff5533,
         // T3: bola de fogo, maior e mais lenta (o monstro é pesado, e a luz dele é vermelha)
-        projectile: { shape: 'fireball', color: 0xff5a1f, radius: 0.32, speed: 9, cooldown: 3.4 }
+        projectile: { shape: 'fireball', color: 0xff5a1f, radius: 0.32, speed: 14, cooldown: 2.2}
     }
 };
 

@@ -30,7 +30,7 @@ const CATALOGO = {
     inimigo_morre:     { file: 'inimigo_morre.mp3',     volume: 0.70 },
 
     // Sistema
-    porta:             { file: 'porta.mp3',             volume: 0.60 },   // porta abre
+    porta:             { file: 'portao_abrindo.mp3',             volume: 0.60 },   // porta abre
     portal_abre:       { file: 'portal_abre.mp3',       volume: 0.70 },
     portal_fecha:      { file: 'portal_fecha.mp3',      volume: 0.70 },
     chave_pedestal:    { file: 'chave_pedestal.mp3',    volume: 0.70 }    // chave posicionada no pedestal

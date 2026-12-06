@@ -253,3 +253,210 @@ export function materialTerra({ intensidadeNormal = 1.0, cor = 0xffffff } = {}) 
   shininess: 4,
  });
 }
+
+
+// portal:
+
+// Texturas procedurais (desenhadas em canvas) dos pedestais e do portal do T3.
+//
+// Cada pedestal recebe 3 mapas, todos gerados a partir do mesmo desenho:
+//   - map         : pedra com moldura e símbolo na COR do pedestal
+//   - bumpMap     : relevo (símbolo e moldura em alto-relevo, pedra rugosa)
+//   - emissiveMap : só o símbolo, para brilhar (principalmente à noite)
+//
+// Símbolos (iguais à imagem de referência): 0 = sol, 1 = gota, 2 = triângulo, 3 = espiral.
+// O portal recebe um redemoinho com 4 braços, um em cada cor dos pedestais.
+
+const TAM = 512;
+
+function rng(seed) {
+    let s = seed >>> 0;
+    return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+}
+
+function novoCanvas() {
+    const c = document.createElement('canvas');
+    c.width = c.height = TAM;
+    return c;
+}
+
+function paraTextura(canvas, ehCor) {
+    const t = new THREE.CanvasTexture(canvas);
+    t.anisotropy = 4;
+    if (ehCor && 'colorSpace' in t) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+}
+
+const css = (hex) => '#' + new THREE.Color(hex).getHexString();
+
+// Desenha o símbolo usando fillStyle/strokeStyle/lineWidth que o chamador já definiu
+function simbolo(ctx, idx) {
+    const cx = TAM / 2, cy = TAM / 2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    if (idx === 0) {                       // sol: disco + 12 raios
+        ctx.beginPath();
+        ctx.arc(cx, cy, 62, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        for (let i = 0; i < 12; i++) {
+            const a = i * Math.PI / 6;
+            const len = i % 2 ? 28 : 46;
+            ctx.beginPath();
+            ctx.moveTo(cx + Math.cos(a) * 88, cy + Math.sin(a) * 88);
+            ctx.lineTo(cx + Math.cos(a) * (88 + len), cy + Math.sin(a) * (88 + len));
+            ctx.stroke();
+        }
+    } else if (idx === 1) {                // gota
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 135);
+        ctx.bezierCurveTo(cx + 44, cy - 65, cx + 82, cy - 10, cx + 82, cy + 38);
+        ctx.arc(cx, cy + 38, 82, 0, Math.PI, false);
+        ctx.bezierCurveTo(cx - 82, cy - 10, cx - 44, cy - 65, cx, cy - 135);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.globalAlpha *= 0.55;           // miolo mais fraco: sobra o contorno bem marcado
+        ctx.fill();
+    } else if (idx === 2) {                // triângulo com triângulo menor dentro
+        const tri = (x, y, r) => {
+            ctx.beginPath();
+            for (let k = 0; k < 3; k++) {
+                const a = -Math.PI / 2 + k * Math.PI * 2 / 3;
+                const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
+                if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+        };
+        tri(cx, cy + 16, 130);
+        ctx.stroke();
+        tri(cx, cy + 34, 52);
+        ctx.fill();
+        ctx.stroke();
+    } else {                               // espiral
+        ctx.beginPath();
+        for (let t = 0; t <= 1.0001; t += 0.01) {
+            const a = t * Math.PI * 6;
+            const r = 10 + t * 118;
+            const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+            if (t === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+    }
+}
+
+// fundo de pedra: modo 'cor' (pedra marrom-acinzentada), 'bump' (cinza médio) ou 'emissivo' (preto)
+function fundo(ctx, modo, idx) {
+    const rand = rng(1234 + idx * 77);
+    if (modo === 'emissivo') {
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, TAM, TAM);
+        return;
+    }
+    ctx.fillStyle = modo === 'bump' ? '#808080' : '#5a5349';
+    ctx.fillRect(0, 0, TAM, TAM);
+    for (let i = 0; i < 3500; i++) {
+        const v = Math.floor(rand() * 90);
+        const a = 0.06 + rand() * 0.14;
+        ctx.fillStyle = (rand() < 0.5)
+            ? `rgba(${v},${v},${v},${a})`
+            : `rgba(${255 - v},${255 - v},${255 - v},${a * 0.6})`;
+        const s = 2 + rand() * 6;
+        ctx.fillRect(rand() * TAM, rand() * TAM, s, s);
+    }
+}
+
+function moldura(ctx) {
+    ctx.lineWidth = 12;
+    ctx.strokeRect(30, 30, TAM - 60, TAM - 60);
+    ctx.lineWidth = 4;
+    ctx.strokeRect(54, 54, TAM - 108, TAM - 108);
+}
+
+/**
+ * Texturas de um pedestal.
+ * @param {number} idx  0 a 3 (define o símbolo)
+ * @param {number} corHex  cor do pedestal / da esfera (ex.: 0xffb400)
+ * @returns {{ map: THREE.Texture, bumpMap: THREE.Texture, emissiveMap: THREE.Texture }}
+ */
+export function criarTexturasPedestal(idx, corHex) {
+    const cor = css(corHex);
+
+    // --- cor
+    const cC = novoCanvas(), x = cC.getContext('2d');
+    fundo(x, 'cor', idx);
+    x.strokeStyle = cor; x.fillStyle = cor;
+    x.shadowColor = cor; x.shadowBlur = 14;
+    moldura(x);
+    x.lineWidth = 16;
+    simbolo(x, idx);
+
+    // --- relevo
+    const cB = novoCanvas(), b = cB.getContext('2d');
+    fundo(b, 'bump', idx);
+    b.strokeStyle = '#ffffff'; b.fillStyle = '#ffffff';
+    moldura(b);
+    b.lineWidth = 16;
+    simbolo(b, idx);
+
+    // --- brilho (só o desenho)
+    const cE = novoCanvas(), e = cE.getContext('2d');
+    fundo(e, 'emissivo', idx);
+    e.strokeStyle = cor; e.fillStyle = cor;
+    e.shadowColor = cor; e.shadowBlur = 24;
+    moldura(e);
+    e.lineWidth = 16;
+    simbolo(e, idx);
+
+    return {
+        map: paraTextura(cC, true),
+        bumpMap: paraTextura(cB, false),
+        emissiveMap: paraTextura(cE, true)
+    };
+}
+
+/**
+ * Textura do portal: redemoinho com um braço em cada cor dos pedestais.
+ * @param {number[]} cores  lista de cores (hex), uma por braço
+ */
+export function criarTexturaPortal(cores) {
+    const c = novoCanvas(), x = c.getContext('2d');
+    const R = TAM / 2;
+
+    const g = x.createRadialGradient(R, R, 0, R, R, R);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.12, '#bfe0ff');
+    g.addColorStop(0.45, '#1d4fd8');
+    g.addColorStop(1, '#0a1a5c');
+    x.fillStyle = g;
+    x.fillRect(0, 0, TAM, TAM);
+
+    x.lineCap = 'round';
+    cores.forEach((hex, i) => {
+        const cor = css(hex);
+        const a0 = i * Math.PI * 2 / cores.length;
+        for (let passo = 0; passo < 2; passo++) {      // 1º: brilho largo; 2º: núcleo do braço
+            x.beginPath();
+            for (let t = 0; t <= 1.0001; t += 0.01) {
+                const a = a0 + t * Math.PI * 2.4;
+                const r = 18 + t * (R - 24);
+                const px = R + Math.cos(a) * r, py = R + Math.sin(a) * r;
+                if (t === 0) x.moveTo(px, py); else x.lineTo(px, py);
+            }
+            x.strokeStyle = cor;
+            x.globalAlpha = passo ? 0.95 : 0.35;
+            x.lineWidth = passo ? 14 : 36;
+            x.stroke();
+        }
+    });
+    x.globalAlpha = 1;
+
+    // clarão no centro
+    const k = x.createRadialGradient(R, R, 0, R, R, 70);
+    k.addColorStop(0, 'rgba(255,255,255,0.95)');
+    k.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = k;
+    x.fillRect(0, 0, TAM, TAM);
+
+    return paraTextura(c, true);
+}

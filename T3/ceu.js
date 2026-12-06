@@ -49,7 +49,8 @@ const VERTEX = /* glsl */ `
 varying vec3 vDir;
 void main() {
     vDir = position;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    gl_Position = p.xyww;   // profundidade = plano far: o céu fica sempre atrás de tudo
 }
 `;
 

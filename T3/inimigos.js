@@ -245,11 +245,13 @@ class Enemy {
         return new THREE.Vector3(this.root.position.x, this.baseY + 1.0, this.root.position.z);
     }
 
-    setActive(active) {
-        if (this.state !== 'alive') return;
-        this.active = active;
-        this.root.visible = active;
-    }
+setActive(active) {
+    if (this.state !== 'alive') return;
+    this.active = active;
+    // NÃO usa root.visible: esconder a PointLight muda o nº de luzes e recompila a cena toda
+    this.root.children.forEach((c) => { if (c !== this.light) c.visible = active; });
+    this.light.intensity = active ? this.baseLightIntensity : 0;
+}
 
     update(delta, time, system = null) {
         if (this.state === 'dead') return;
@@ -364,13 +366,12 @@ class Enemy {
         return true;
     }
 
-    _remove() {
-        this.state = 'dead';
-        this.scene.remove(this.root);
-        this.materials.forEach((m) => m.dispose());
-        this.barBg.material.dispose();
-        this.barFg.material.dispose();
-    }
+_remove() {
+    this.state = 'dead';
+    // NÃO remove o root da cena nem faz dispose dos materiais (os dois causam recompilação)
+    this.light.intensity = 0;
+    this.root.children.forEach((c) => { if (c !== this.light) c.visible = false; });
+}
 }
 
 export class EnemySystem {

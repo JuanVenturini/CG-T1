@@ -44,7 +44,7 @@ export class MundoExterno {
       luzArvores: 'lambert',         // 'lambert' (reage a todas as luzes) | 'hibrido' (só as de perto) | 'basico' (sem luzes, bem mais rápido)
       arvoresNoReflexo: false,       // true = árvores também aparecem refletidas na água (custa o dobro de árvores)
       sombraArvores: true,           // true = as árvores projetam sombra (T3)
-      raioSombra: 140,                // raio (em volta do jogador) com sombra: IGUAL ao SHADOW_AREA do iluminacao.js
+      raioSombra: 200,                // raio (em volta do jogador) com sombra: IGUAL ao SHADOW_AREA do iluminacao.js
       arquivoPinheiro: 'assets/arvores/pine_tree.glb',
       fracaoPinheiro: 0.3,           // 0 = nenhum pinheiro, 1 = só pinheiros
       escalaPinheiro: 1.0,           // multiplica a altura do pinheiro (1 = mesma altura máxima das outras)

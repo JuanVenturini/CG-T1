@@ -148,7 +148,7 @@ export class Ambiente {
         this._addWallWalkway(muroDireta2, 15, 20);
         this._addWallWalkway(muroEsquerda1, 15, 20);
         this._addWallWalkway(muroFinal1, 15, 25);
-        this._addWallWalkway(muroFinal2, 15, 25);
+        this._addWallWalkway(muroFinal2, 15, 25); 
         this._addWallWalkway(muroFrontal1, 15, 15);
         this._addWallWalkway(muroFrontal2, 15, 15);
 
@@ -269,10 +269,13 @@ export class Ambiente {
     // Piso fino no topo de uma parede, formando o passeio andável (deslocado pro
     // lado de dentro, X positivo, pra não brigar com as ameias em X=-1.0)
     _addWallWalkway(mesh, height, length, walkWidth = 3, offsetX = 3, thickness = 0.1) {
-        const walkGeometry = new THREE.BoxGeometry(walkWidth, thickness, length);
+
+        const t = thickness + this.walkways.length * 0.001; // evita z-fighting entre os passeios (mesma altura)
+
+        const walkGeometry = new THREE.BoxGeometry(walkWidth, t, length);
         escalarUVBox(walkGeometry, 2);
         const walkMaterial = this.matMadeira;
-        const topY = height / 2 + thickness / 2;
+        const topY = height / 2 + t / 2;
 
         const walkway = new THREE.Mesh(walkGeometry, walkMaterial);
         walkway.position.set(offsetX, topY, 0);
